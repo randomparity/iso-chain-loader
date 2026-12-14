@@ -8,7 +8,8 @@ An `opensuse`/`15.6` profile pins the Leap 15.6 `boot/ppc64le/linux` and `boot/p
 
 A manifest with an openSUSE profile allows only the default route and at most one DNS server,
 because linuxrc's `ifcfg=` carries one gateway. The launcher downloads only the two pins and
-starts linuxrc with `ifcfg=<mac>=<address>,<gateway>[,<dns>]`, `hostname=`, `install=` naming
+starts linuxrc with `ifcfg=<mac>=<address>,<gateway>[,<dns>]`, `hostname=` (the manifest's
+`hostname`, otherwise `lpar`), `install=` naming
 `source` plus the repository path, `textmode=1`, and `self_update=0`. linuxrc then loads the
 installation system from that repository and checks each part against the digests its initrd
 carries.

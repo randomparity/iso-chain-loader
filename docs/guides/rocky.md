@@ -95,14 +95,15 @@ Kickstart, and passes `inst.ks=cdrom:LABEL=...` beside `inst.repo=`. The Kicksta
   boot order keeps the ISO first;
 - in `%post`, replaces every NetworkManager and `ifcfg` connection with one keyfile matching the
   manifest MAC, holding its address, routes, and DNS servers with IPv6 disabled, and sets the
-  host name to `lpar`;
+  host name to `hostname` when the manifest has one, otherwise `lpar`;
 - in a last `%post`, after the user and keys exist, sets `iso_chain_installed=1` in
   `/boot/grub2/grubenv` (ADR 0021), then reboots, so the ISO's `installed disk` entry boots the new
   system. An install interrupted before that step stays on the Rocky entry, whose blank-disk guard
   refuses the disk. A disk installed from keyed Rocky media built before this marker existed needs
   `grub2-editenv /boot/grub2/grubenv set iso_chain_installed=1` before keyed media boots it.
 
-`build` refuses a key starting with `-` and an `lpar` ending in `-`, which the Kickstart parser and
+`build` refuses a key starting with `-` and an `lpar` ending in `-` when no `hostname` is set, which
+the Kickstart parser and
 Anaconda cannot take. The installed packages come from the same unpinned BaseOS and AppStream
 mirror, so a local tree also needs each repository's `Packages/` for the minimal environment.
 
@@ -113,7 +114,8 @@ Run these commands in the shell from [Build the ISO](building-media.md#build-the
 values. Both QEMU runs attach the ISO first in the boot order, the fresh disk, and the manifest NIC,
 each with its own capture, and pass `-no-reboot`. The first run ends when the Kickstart reboots; the
 disk digest must have changed. The second boots that disk through the ISO's `installed disk` entry
-and ends when the console shows `<lpar> login:`, when the harness stops QEMU. `result.json` records
+and ends when the console shows `<lpar> login:` (the first label of `hostname` when set), when the
+harness stops QEMU. `result.json` records
 `boot_stop: login-prompt` in place of `boot_exit_status`, and its `disk_sha256_after` is the disk as
 the installer left it; the boot then writes the disk again. Filter both captures with the `tcpdump`
 filter of the [unattended installation proof](verification.md#unattended-installation-proof), then:
