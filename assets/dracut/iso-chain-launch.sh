@@ -116,6 +116,23 @@ valid_identifier() {
     case "$1" in *[!a-z0-9-]*) return 1 ;; esac
 }
 
+# ADR 0036: a lower-case DNS name of at most 253 characters, labels of 1 to 63 not edged by -.
+valid_hostname() {
+    [ "${#1}" -le 253 ] || return 1
+    case "$1" in '' | *[!a-z0-9.-]* | .* | *. | *..*) return 1 ;; esac
+    old_ifs=$IFS
+    IFS=.
+    set -f
+    # shellcheck disable=SC2086 # Deliberate label splitting after metacharacter rejection.
+    set -- $1
+    set +f
+    IFS=$old_ifs
+    for label in "$@"; do
+        [ "${#label}" -le 63 ] || return 1
+        case "$label" in -* | *-) return 1 ;; esac
+    done
+}
+
 valid_size() {
     case "$1" in '' | *[!0-9]* | 0 | 0[0-9]*) return 1 ;; esac
     [ "$1" -le 2147483648 ]
@@ -307,6 +324,8 @@ valid_opensuse_arguments() {
 
 parse_arguments() {
     lpar=''
+    hostname=''
+    hostname_seen=''
     mac=''
     address=''
     dns=''
@@ -343,6 +362,11 @@ parse_arguments() {
         iso_chain.lpar=*)
             [ -z "$lpar" ] || return 1
             lpar=${argument#*=}
+            ;;
+        iso_chain.hostname=*)
+            [ -z "$hostname_seen" ] || return 1
+            hostname_seen=1
+            hostname=${argument#*=}
             ;;
         iso_chain.mac=*)
             [ -z "$mac" ] || return 1
@@ -454,6 +478,8 @@ parse_arguments() {
         esac
     done
     valid_identifier "$lpar" && valid_identifier "$profile" || return 1
+    [ -z "$hostname_seen" ] || valid_hostname "$hostname" || return 1
+    host_name=${hostname:-$lpar}
     valid_ipv4_cidr "$address" && valid_source && valid_routes && one_default_route || return 1
     valid_path "$kernel_path" && valid_size "$kernel_size" || return 1
     valid_sha256 "$kernel_digest" || return 1
@@ -726,7 +752,7 @@ anaconda_command_line() {
     client=${address%/*}
     mask=$(netmask)
     arguments="inst.text rd.neednet=1 ifname=iso0:$mac"
-    arguments="$arguments ip=$client::$gateway:$mask:$lpar:iso0:none$route_arguments"
+    arguments="$arguments ip=$client::$gateway:$mask:$host_name:iso0:none$route_arguments"
     arguments="$arguments$resolver_arguments"
     [ -z "$kickstart_path" ] ||
         arguments="$arguments inst.ks=cdrom:LABEL=$(media_label):$kickstart_path"
@@ -767,7 +793,7 @@ ubuntu_command_line() {
     dns_fields=
     [ -z "$dns" ] || dns_fields=:$(printf '%s' "$dns" | tr ',' ':')
     bootif=01-$(printf '%s' "$mac" | tr ':' '-')
-    arguments="ip=${address%/*}::${route#*,}:$(netmask):$lpar::off$dns_fields"
+    arguments="ip=${address%/*}::${route#*,}:$(netmask):$host_name::off$dns_fields"
     # casper also reads url=, but cloud-init would then fetch the ISO as a cloud-config URL.
     arguments="$arguments BOOTIF=$bootif iso-url=$source$live_iso_path"
     if [ -z "$user_data_size" ]; then
@@ -821,7 +847,7 @@ launch_ubuntu() {
 opensuse_command_line() {
     route=${routes%"
 "}
-    arguments="ifcfg=$mac=$address,${route#*,}${dns:+,$dns} hostname=$lpar"
+    arguments="ifcfg=$mac=$address,${route#*,}${dns:+,$dns} hostname=$host_name"
     arguments="$arguments install=$source$repository_path textmode=1 self_update=0"
     printf '%s\n' "$arguments console=hvc0 ipv6.disable=1"
 }

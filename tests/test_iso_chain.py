@@ -411,6 +411,28 @@ class TargetRequestTests(unittest.TestCase):
         with self.assertRaisesRegex(iso_chain.ValidationError, "duplicate key"):
             iso_chain.compose_target_manifest(self.target, self.base)
 
+    def test_composes_hostname_for_v1_and_v2(self):
+        name = "node.example.test"
+        manifest, canonical, digest = self.compose(target_request(hostname=name))
+        self.assertEqual((manifest.hostname, manifest.lpar), (name, "sys-r1"))
+        self.assertIn(b'"hostname":"node.example.test"', canonical)
+        self.assertNotEqual(digest, self.compose(target_request())[2])
+        self.assertIsNone(self.compose(target_request())[0].hostname)
+        manifest, _, _ = self.compose_v2(self.v2(hostname=name))
+        self.assertEqual((manifest.hostname, manifest.lpar), (name, "sys-r1"))
+        self.assertIsNone(self.compose_v2(self.v2())[0].hostname)
+        opaque = "opaque-request-host"
+        for request, compose in (
+            (target_request(hostname=opaque.upper()), self.compose),
+            (self.v2(hostname=opaque + "_"), self.compose_v2),
+        ):
+            with (
+                self.subTest(request=request),
+                self.assertRaises(iso_chain.ValidationError) as caught,
+            ):
+                compose(request)
+            self.assertNotIn(opaque, str(caught.exception))
+
     def test_composes_login_values(self):
         manifest, canonical, _ = self.compose(
             target_request(ssh_authorized_keys=[KEY], login_user="core")
@@ -688,6 +710,57 @@ class ManifestV4Tests(unittest.TestCase):
                 self.load(manifest_data(operation_binding=value))
             self.assertNotIn("opaque-binding-value", str(caught.exception))
 
+    def test_hostname_is_optional_digest_bound_and_exact(self):
+        plain, plain_canonical, plain_digest = self.load(manifest_data())
+        self.assertIsNone(plain.hostname)
+        self.assertEqual(plain.host_name, "sys-r1")
+        self.assertNotIn(b"hostname", plain_canonical)
+        name = "node-1." + ".".join(["a" * 63] * 3)
+        for value in (
+            "node",
+            "node.example.test",
+            "0.1-a.b",
+            name,
+            ("a" * 62 + ".") * 3 + "a" * 63,
+        ):
+            with self.subTest(value=value):
+                manifest, canonical, digest = self.load(manifest_data(hostname=value))
+                self.assertEqual((manifest.hostname, manifest.host_name), (value, value))
+                self.assertIn(b'"hostname":"' + value.encode() + b'"', canonical)
+                self.assertNotEqual(digest, plain_digest)
+                rebuilt = iso_chain._canonical_bytes(iso_chain._manifest_data(manifest))
+                self.assertEqual(rebuilt, canonical)
+        self.assertEqual(len(("a" * 62 + ".") * 3 + "a" * 63), 252)
+        opaque = "opaque-host"
+        invalid = [
+            "",
+            7,
+            None,
+            [opaque],
+            "A" + opaque,
+            opaque + "_x",
+            opaque + ".",
+            "." + opaque,
+            opaque + "..x",
+            opaque + ".-x",
+            opaque + "-.x",
+            "-" + opaque,
+            opaque + "-",
+            opaque + ".\u043a",
+            opaque + " x",
+            "a" * 64,
+            "a" * 63 + "." + "b" * 64,
+            ".".join(["a" * 63] * 4),
+            (("a" * 62 + ".") * 4)[:-1] + "bcd",
+        ]
+        for value in invalid:
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(iso_chain.ValidationError, "hostname") as caught,
+            ):
+                self.load(manifest_data(hostname=value))
+            self.assertNotIn(opaque, str(caught.exception))
+
     def test_login_values_are_optional_bounded_and_not_echoed(self):
         keyless, plain, plain_digest = self.load(manifest_data())
         self.assertNotIn(b"login_user", plain)
@@ -811,6 +884,43 @@ class ManifestV4Tests(unittest.TestCase):
                 for argument in iso_chain._kernel_arguments(fedora, fedora_digest, "fedora")
             )
         )
+
+    def test_hostname_reaches_the_kernel_arguments_and_handoffs_only_when_present(self):
+        plain, _, plain_digest = self.load(ubuntu_manifest_data())
+        named, _, named_digest = self.load(ubuntu_manifest_data(hostname="node.example.test"))
+        arguments = iso_chain._kernel_arguments(named, named_digest, "ubuntu")
+        self.assertEqual(arguments.index("iso_chain.hostname=node.example.test"), 1)
+        self.assertEqual(arguments[0], "iso_chain.lpar=sys-r1")
+        plain_arguments = iso_chain._kernel_arguments(plain, plain_digest, "ubuntu")
+        self.assertFalse(
+            any(argument.startswith("iso_chain.hostname=") for argument in plain_arguments)
+        )
+        self.assertIn(
+            "ip=10.0.2.15::10.0.2.2:255.255.255.0:node.example.test::off:10.0.2.3",
+            iso_chain._ubuntu_handoff(named, named.profile("ubuntu"), None),
+        )
+        suse, _, _ = self.load(opensuse_manifest_data(hostname="node.example.test"), "suse.json")
+        self.assertIn(
+            "hostname=node.example.test",
+            iso_chain._opensuse_handoff(suse, suse.profile("opensuse")),
+        )
+        entries = lambda config: [line for line in config.splitlines() if "menuentry" in line]
+        self.assertEqual(
+            entries(iso_chain._grub_config(named, named_digest)),
+            entries(iso_chain._grub_config(plain, plain_digest)),
+        )
+
+    def test_a_long_hostname_overflows_the_kernel_argument_bound(self):
+        name = ".".join(["a" * 63] * 3 + ["b" * 61])
+        self.assertEqual(len(name), 253)
+        manifest, _, digest = self.load(manifest_data())
+        used = len(" ".join(iso_chain._kernel_arguments(manifest, digest, "fedora")).encode()) + 1
+        source = "http://10.0.2.2:8000/" + "p" * (iso_chain.MAX_COMMAND_LINE_BYTES - used - 100)
+        manifest, _, digest = self.load(manifest_data(source=source), "fits.json")
+        iso_chain._kernel_arguments(manifest, digest, "fedora")
+        manifest, _, digest = self.load(manifest_data(source=source, hostname=name), "long.json")
+        with self.assertRaisesRegex(iso_chain.ValidationError, "kernel command line exceeds"):
+            iso_chain._kernel_arguments(manifest, digest, "fedora")
 
     def test_ubuntu_handoff_matches_the_static_network(self):
         manifest, _, _ = self.load(ubuntu_manifest_data())
@@ -1497,6 +1607,10 @@ class ManifestV4Tests(unittest.TestCase):
             (
                 rocky_manifest_data(profiles={"rocky": rocky}, install=install_data()),
                 "^manifest install: must be absent with operator configuration",
+            ),
+            (
+                rocky_manifest_data(profiles={"rocky": rocky}, hostname="node.example.test"),
+                "^manifest hostname: must be absent with operator configuration",
             ),
         ]
         for data, reason in cases:
@@ -2813,6 +2927,18 @@ EXPECTED_OPERATOR_MARKER = (
 )
 
 
+class HostNamePromptTests(unittest.TestCase):
+    def test_the_login_prompt_names_the_first_label(self):
+        name = iso_chain.load_manifest_bytes(
+            json.dumps(manifest_data(hostname="node.example.test")).encode()
+        )[0].prompt_name
+        self.assertEqual(name, "node")
+        boot = b"ISO_CHAIN: GRUB installed-disk handoff\nnode login: \n"
+        iso_chain._verify_installed_disk_boot(boot, name, False)
+        with self.assertRaisesRegex(iso_chain.ValidationError, "login prompt"):
+            iso_chain._verify_installed_disk_boot(boot.replace(b"node", b"sys-r1"), name, False)
+
+
 class OperatorKickstartTests(unittest.TestCase):
     def test_guard_first_text_unchanged_marker_last(self):
         text = "%pre\necho operator\n%end\n\tbootloader --leavebootorder\n%post\nprivate é\n%end\n"
@@ -2921,6 +3047,14 @@ class RhelKickstartTests(unittest.TestCase):
             self.assertNotIn("sys-r1-", str(caught.exception))
         with self.assertRaisesRegex(iso_chain.ValidationError, "unattended rhel install"):
             self.render(rhel_manifest_data, "rhel", lpar="sys-r1-")
+        for factory, distribution in ((rhel_manifest_data, "rhel"), (rocky_manifest_data, "rocky")):
+            rendered = self.render(
+                factory, distribution, hostname="node.example.test", lpar="sys-r1-"
+            )
+            self.assertIn("network --hostname=node.example.test\n", rendered)
+            self.assertNotIn("sys-r1-", rendered)
+            plain = self.render(factory, distribution)
+            self.assertIn("network --hostname=sys-r1\n", plain)
 
 
 class UbuntuUserDataTests(unittest.TestCase):
@@ -3052,6 +3186,11 @@ class UbuntuUserDataTests(unittest.TestCase):
         self.assertLessEqual(len(wide), iso_chain.MAX_USER_DATA_BYTES)
         escaped = self.render(['"\\' * (iso_chain.MAX_KEY_LENGTH // 2)] * iso_chain.MAX_KEYS)
         self.assertLessEqual(len(escaped), iso_chain.MAX_USER_DATA_BYTES)
+
+    def test_hostname_replaces_the_lpar_and_lifts_the_hyphen_rule(self):
+        rendered = self.document(self.render(hostname="node.example.test", lpar="sys-r1-"))
+        self.assertEqual(rendered["user-data"]["hostname"], "node.example.test")
+        self.assertEqual(self.document(self.render())["user-data"]["hostname"], "sys-r1")
 
     def test_refuses_an_lpar_ending_in_a_hyphen(self):
         with self.assertRaisesRegex(iso_chain.ValidationError, "lpar") as caught:

@@ -979,4 +979,33 @@ for guarded_cmdline in "$ubuntu_cmdline" "$rocky_cmdline" "$opensuse_cmdline"; d
     if grep -q -e '^curl ' -e '^kexec ' "$RUN_CALLS"; then fail "non-Fedora refusal reached a handoff"; fi
 done
 
+# ADR 0036: an installed host name replaces lpar in the installer's host name field.
+host_args=' iso_chain.hostname=node.example.test'
+run_launcher "eth0" "" 206 "$(command_line)$host_args"
+grep -Fq 'ip=10.0.2.15::10.0.2.2:255.255.255.0:node.example.test:iso0:none' "$RUN_CALLS" ||
+    fail "Fedora arguments omit the installed host name"
+run_launcher "eth0" "" 206 "$rocky_cmdline$host_args"
+grep -Fq 'ip=10.0.2.15::10.0.2.2:255.255.255.0:node.example.test:iso0:none' "$RUN_CALLS" ||
+    fail "Rocky arguments omit the installed host name"
+run_launcher "eth0" "" 206 "$ubuntu_cmdline$host_args"
+grep -Fq ':255.255.255.0:node.example.test::off:' "$RUN_CALLS" ||
+    fail "Ubuntu arguments omit the installed host name"
+run_launcher "eth0" "" 206 "$opensuse_cmdline$host_args"
+grep -Fq ' hostname=node.example.test install=' "$RUN_CALLS" ||
+    fail "openSUSE arguments omit the installed host name"
+label63=$(printf 'a%.0s' $(seq 63))
+label61=$(printf 'b%.0s' $(seq 61))
+longest="$label63.$label63.$label63.$label61"
+test "${#longest}" -eq 253 || fail "longest host name fixture is wrong"
+run_launcher "eth0" "" 206 "$(command_line) iso_chain.hostname=$longest"
+grep -Fq ":$longest:iso0:none" "$RUN_CALLS" || fail "longest host name was refused"
+for invalid_host in '' A.example node_x node. .node node..x -node node- a.-b a.b-.c "${label63}a" \
+    "$longest.x" "$label63.$label63.$label63.${label61}bc" 'xn--é'; do
+    assert_configuration_rejected "invalid host name '$invalid_host'" \
+        "$(command_line) iso_chain.hostname=$invalid_host"
+done
+assert_configuration_rejected "repeated host name" "$(command_line)$host_args$host_args"
+assert_configuration_rejected "empty then valid host name" \
+    "$(command_line) iso_chain.hostname=$host_args"
+
 printf 'launcher shell tests: passed\n'
