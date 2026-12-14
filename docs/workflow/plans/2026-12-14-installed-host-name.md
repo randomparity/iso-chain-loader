@@ -25,7 +25,8 @@ the launcher, 150 test lines, plus guides and README.
 - `assets/dracut/iso-chain-launch.sh` (parse, validate, handoff) extended.
 - `tests/test_iso_chain.py`, `tests/test_iso_chain_launch.sh` extended.
 - `README.md`, `docs/guides/{target-bound-media,rocky,ubuntu,fedora,opensuse,verification}.md`,
-  `AGENTS.md`, `.agents/skills/iso-chain/SKILL.md`: one sentence each; `docs/experiments/` record.
+  `AGENTS.md`, `.agents/skills/iso-chain/SKILL.md`: one sentence each;
+  `presets.md` and `building-media.md` stay unchanged; `docs/experiments/` record.
 
 ## Task 1: Python contract
 
@@ -50,21 +51,24 @@ Steps: add `"hostname"` to `OPTIONAL_ROOT_FIELDS` and the `_manifest_error` safe
 `_hostname`; read it in `load_manifest_bytes`; refuse it when operator configuration is present;
 copy it in `_compose_target_v2`; replace `manifest.lpar` at the Kickstart, Ubuntu user data,
 `_ubuntu_handoff`, `_opensuse_handoff`, boot `until=` and `_verify_installed_disk_boot` call with
-`manifest.host_name`; emit `iso_chain.hostname` after `iso_chain.lpar` when present; replace the
+`manifest.host_name`, the prompt using its first label; emit `iso_chain.hostname` after
+`iso_chain.lpar` when present; replace the
 three `-` checks with `_require_valid_host_name`. `_manifest_data` emits the field only when set.
 
 ## Task 2: Launcher
 
 Files: `assets/dracut/iso-chain-launch.sh`, `tests/test_iso_chain_launch.sh`.
 
-Interfaces: `valid_hostname()`; variable `hostname`; `host_name=${hostname:-$lpar}` used by
+Interfaces: `valid_hostname()`; variables `hostname`, `hostname_seen`;
+`host_name=${hostname:-$lpar}` used by
 `anaconda_command_line`, `ubuntu_command_line`, `opensuse_command_line`.
 
 Verification:
 
 - Contract: parse, validation, handoff. Mode: focused-test. Harness cases: FQDN reaches `ip=` for
   each distribution and `hostname=` for openSUSE; bad characters, 254 characters, 64-character
-  label, empty, repeated and `-`-edged names fail before downloads; absent keeps `lpar`. Red: the
+  label, empty, empty-then-value, repeated and `-`-edged names fail before downloads; absent keeps
+  `lpar`. Red: the
   argument is rejected as unknown. Green: `bash tests/test_iso_chain_launch.sh`.
 
 ## Task 3: Documentation and proof
