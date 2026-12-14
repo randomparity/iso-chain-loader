@@ -183,6 +183,8 @@ Each record has its own result and boundary sections:
   QEMU pSeries/POWER9.
 - [Operator-file launcher installs](../experiments/2026-10-29-operator-file-installs.md): QEMU
   pSeries/POWER9, stopped at the installed-disk handoff.
+- [Installed host name installs](../experiments/2026-12-14-installed-host-name-installs.md): QEMU
+  pSeries/POWER9.
 
 No Rocky record covers native PowerVM.
 
