@@ -21,7 +21,8 @@ with no dots. A consumer cannot give the installed system a DNS name, fully qual
 4. `lpar` rules and `iso_chain.lpar` are unchanged; the `-` ending rule applies to the rendered
    value, and a manifest with operator configuration refuses `hostname`.
 5. Installed-disk boot evidence requires `<first label of the host name> login:`.
-6. A 253-character name that overflows the 2,048-byte kernel argument bound fails the build.
+6. A name that overflows the 2,048-byte kernel argument bound fails the build; GRUB menu entries are
+   byte-identical with and without the field, since arguments live in top-level variables.
 7. QEMU pSeries/POWER9 installs of Rocky 9.8 (Kickstart) and Ubuntu 26.04.1 (user data), each with a
    fully qualified name whose first label differs from `lpar`, pass their verifiers; the experiment
    is recorded without private identifiers. Fedora and openSUSE use the harness and unit tests.
