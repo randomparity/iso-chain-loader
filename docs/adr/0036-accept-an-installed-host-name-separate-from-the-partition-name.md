@@ -23,7 +23,8 @@ assigns cannot give the installed system that name, and cannot use a fully quali
 - **Rendered value.** The host name is `hostname` when present, otherwise `lpar`. It replaces `lpar`
   in the Rocky and RHEL Kickstart `network --hostname`, the Ubuntu user data `hostname`, the
   installer `ip=` host name field for Fedora, Rocky, RHEL and Ubuntu, and openSUSE's `hostname=`. For
-  Fedora and openSUSE this is the name passed to the installer; their verifiers do not observe it.
+  Fedora and openSUSE this is the name passed to the installer; neither verifier observes an
+  installed host name.
   With `hostname`, the Ubuntu user data also sets `fqdn` and `prefer_fqdn_over_hostname`, since
   cloud-init otherwise writes only the first label (QEMU run, `/etc/hostname` was the short name).
   `lpar` still identifies the partition and stays in `iso_chain.lpar`. The `-` ending rule applies

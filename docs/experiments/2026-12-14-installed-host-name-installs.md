@@ -75,8 +75,9 @@ Raw manifests, media, keys, logs, captures and disks remain in private storage.
 ## Limits
 
 - Fedora and openSUSE pass the host name only to the installer (`ip=` and `hostname=`); neither was
-  installed here and their verifiers observe no host name. Their handoffs are covered by the
-  launcher harness and unit tests. RHEL's unattended proof waits for #97.
+  installed here. Fedora's verifier observes no host name, and openSUSE's compares the installer's
+  `hostname=` argument against the manifest, not an installed system. Their handoffs are covered by
+  the launcher harness and unit tests. RHEL's unattended proof waits for #97.
 - The Rocky arm ran at `ccbc0a3` and was not repeated at `16b41c9`, whose change touches only the
   Ubuntu user data.
 - The names stayed under Linux's 64-byte host name limit. A name of 65 to 253 characters passes
