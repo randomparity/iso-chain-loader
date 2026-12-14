@@ -3190,7 +3190,13 @@ class UbuntuUserDataTests(unittest.TestCase):
     def test_hostname_replaces_the_lpar_and_lifts_the_hyphen_rule(self):
         rendered = self.document(self.render(hostname="node.example.test", lpar="sys-r1-"))
         self.assertEqual(rendered["user-data"]["hostname"], "node.example.test")
-        self.assertEqual(self.document(self.render())["user-data"]["hostname"], "sys-r1")
+        # cloud-init keeps only the first label unless it is told to prefer the FQDN.
+        self.assertEqual(rendered["user-data"]["fqdn"], "node.example.test")
+        self.assertIs(rendered["user-data"]["prefer_fqdn_over_hostname"], True)
+        plain = self.document(self.render())["user-data"]
+        self.assertEqual(plain["hostname"], "sys-r1")
+        self.assertNotIn("fqdn", plain)
+        self.assertNotIn("prefer_fqdn_over_hostname", plain)
 
     def test_refuses_an_lpar_ending_in_a_hyphen(self):
         with self.assertRaisesRegex(iso_chain.ValidationError, "lpar") as caught:

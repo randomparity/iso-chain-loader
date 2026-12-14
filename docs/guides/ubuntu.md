@@ -112,8 +112,8 @@ key is one quoted value. Its autoinstall configuration:
   refresh, or snaps; the installer still reaches geoip, the snap store, and NTS time servers, and
   the installed system keeps Ubuntu's default apt sources;
 - writes a netplan configuration matching the manifest MAC with its address, default route, and
-  DNS servers, and no DHCP or IPv6, and sets the host name to `hostname` when the manifest has one,
-  otherwise `lpar`; the installed kernel also
+  DNS servers, and no DHCP or IPv6, and sets the host name to `hostname` (with `fqdn` and
+  `prefer_fqdn_over_hostname`) when the manifest has one, otherwise `lpar`; the installed kernel also
   gets `ipv6.disable=1` and masks networkd in its dracut initrd, which would otherwise run DHCP on
   every interface;
 - ends with a late command that sets `iso_chain_installed=1` in the installed `grubenv`, then

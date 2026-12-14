@@ -1401,6 +1401,12 @@ def _ubuntu_user_data(manifest: Manifest) -> bytes:
     autoinstall["network"] = {"version": 2, "ethernets": {"iso0": ethernet}}
     autoinstall["user-data"] = {
         "hostname": manifest.host_name,
+        # cloud-init writes only the first label to /etc/hostname unless it prefers the FQDN.
+        **(
+            {"fqdn": manifest.hostname, "prefer_fqdn_over_hostname": True}
+            if manifest.hostname
+            else {}
+        ),
         "disable_root": True,
         "users": [
             {
