@@ -2961,8 +2961,8 @@ EXPECTED_GUARD_TRAP = (
 
 
 def armed(text):
-    """The default Kickstart text with ADR 0039's guard trap added after its first set -eu."""
-    return text.replace("set -eu\nzero=", "set -eu\n" + EXPECTED_GUARD_TRAP + "zero=", 1)
+    """The default Kickstart text with ADR 0039's trap added after each tool-owned set -eu."""
+    return text.replace("set -eu\n", "set -eu\n" + EXPECTED_GUARD_TRAP)
 
 
 class RockyKickstartTests(unittest.TestCase):
@@ -2978,7 +2978,7 @@ class RockyKickstartTests(unittest.TestCase):
         self.assertNotIn("trap", plain)
         self.assertEqual(armed_text, armed(plain) + EXPECTED_FAILURE_HOOK)
         self.assertEqual(armed_text.count("%onerror"), 1)
-        self.assertEqual(armed_text.count("trap "), 1)
+        self.assertEqual(armed_text.count("trap "), 3)
         self.assertEqual(armed_text.count("--erroronfail"), plain.count("--erroronfail"))
 
     def test_custom_install_settings(self):
@@ -3228,7 +3228,11 @@ class OperatorKickstartTests(unittest.TestCase):
             iso_chain._operator_kickstart(text, True),
             armed(plain.decode()).encode() + EXPECTED_FAILURE_HOOK.encode(),
         )
-        self.assertEqual(iso_chain._operator_kickstart(text, True).count(b"trap "), 1)
+        self.assertEqual(iso_chain._operator_kickstart(text, True).count(b"trap "), 2)
+        own = "%pre\nset -eu\nfalse\n%end\n"
+        composed = iso_chain._operator_kickstart(own, True).decode()
+        self.assertEqual(composed.count("trap "), 2)
+        self.assertIn(own, composed)
         with self.assertRaisesRegex(iso_chain.ValidationError, "^composed Kickstart exceeds"):
             overhead = len(iso_chain._operator_kickstart("\n", True)) - 1
             iso_chain._operator_kickstart("x" * (1024 * 1024 - overhead) + "\n", True)

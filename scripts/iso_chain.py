@@ -204,8 +204,9 @@ FAILURE_KICKSTART_HOOK = (
     f"{FAILURE_KICKSTART_MARKER}\n{FAILURE_KICKSTART_POWEROFF}\n"
     "%end\n"
 )
-# Anaconda does not run %onerror when a %pre script fails, so the tool-owned blank-disk guard (ADR
-# 0018) ends in the same marker and power-off through an EXIT trap instead.
+# Anaconda does not run %onerror when a %pre or %post script fails: it waits for a keypress or
+# crashes first. Each tool-owned script (the blank-disk guard of ADR 0018, the derived %post, the
+# completion marker of ADR 0021) ends in the same marker and power-off through an EXIT trap.
 FAILURE_KICKSTART_TRAP = (
     f'trap \'status=$?; [ "$status" -eq 0 ] || {{ {FAILURE_KICKSTART_MARKER}; '
     f"{FAILURE_KICKSTART_POWEROFF}; }}' EXIT\n"
@@ -1446,8 +1447,6 @@ def _kickstart(manifest: Manifest, distribution: str) -> bytes:
     ]
     template = RHEL_KICKSTART if distribution == "rhel" else ROCKY_KICKSTART
     content = template.read_bytes()
-    if manifest.failure_poweroff:
-        content = _arm_guard(content.decode()).encode()
     if distribution == "rocky" and manifest.install is not None:
         install = manifest.install
         content = content.replace(b"\nlang en_US.UTF-8\n", f"\nlang {install.locale}\n".encode())
@@ -1459,15 +1458,15 @@ def _kickstart(manifest: Manifest, distribution: str) -> bytes:
         content = content.replace(b"@^minimal-environment\n", packages.encode())
     rendered = "\n".join(lines).encode() + content
     if manifest.failure_poweroff:
-        rendered += FAILURE_KICKSTART_HOOK.encode()
+        rendered = _arm_scripts(rendered.decode()).encode() + FAILURE_KICKSTART_HOOK.encode()
     if len(rendered) > MAX_KICKSTART_BYTES:
         raise ValidationError("rendered Kickstart exceeds 1 MiB")
     return rendered
 
 
-def _arm_guard(text: str) -> str:
-    """Add ADR 0039's EXIT trap to the first blank-disk guard script in text."""
-    return text.replace(GUARD_START, "set -eu\n" + FAILURE_KICKSTART_TRAP + "zero=", 1)
+def _arm_scripts(text: str) -> str:
+    """Add ADR 0039's EXIT trap to every tool-owned script in text, each of which sets -eu first."""
+    return text.replace("set -eu\n", "set -eu\n" + FAILURE_KICKSTART_TRAP)
 
 
 def _profile_kickstart(manifest: Manifest, name: str) -> tuple[Artifact, bytes | None] | None:
@@ -1570,15 +1569,15 @@ def _operator_kickstart(text: str, failure_poweroff: bool = False) -> bytes:
     # after it, so the guard precedes every operator section and the marker follows them all.
     template = ROCKY_KICKSTART.read_text()
     check = template[template.index(GUARD_START) : template.index("cat >/tmp/iso-chain-disk")]
-    if failure_poweroff:
-        check = _arm_guard(check)
     guard = (
         "%pre --erroronfail --interpreter=/bin/sh\n"
         "# ADR 0018, ADR 0034: the blank-disk guard runs before every operator section.\n"
         f"{check}%end\n"
     )
-    hook = FAILURE_KICKSTART_HOOK if failure_poweroff else ""
-    composed = (guard + text + OPERATOR_KICKSTART_MARKER + hook).encode()
+    marker = OPERATOR_KICKSTART_MARKER
+    if failure_poweroff:
+        guard, marker = _arm_scripts(guard), _arm_scripts(marker) + FAILURE_KICKSTART_HOOK
+    composed = (guard + text + marker).encode()
     if len(composed) > MAX_KICKSTART_BYTES:
         raise ValidationError("composed Kickstart exceeds 1 MiB")
     return composed
