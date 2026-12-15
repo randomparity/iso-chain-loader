@@ -2309,7 +2309,7 @@ class BuildTests(unittest.TestCase):
             data = factory(profiles={name: dict(profile(), operator_kickstart=text)})
             self.config.write_text(json.dumps(data))
             manifest, _, digest = iso_chain.load_manifest(self.config)
-            composed = iso_chain._operator_kickstart(text)
+            composed = iso_chain._operator_kickstart(text, failure_poweroff=False)
             empty = self.root / f"empty-{name}"
             empty.mkdir()
 
@@ -2965,13 +2965,13 @@ EXPECTED_FAILURE_HOOK = (
     "%onerror --interpreter=/bin/sh\n"
     "# ADR 0039: the installer failed; print ADR 0038's marker and power off.\n"
     'printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console || :\n'
-    "systemctl poweroff --force; echo o >/proc/sysrq-trigger\n"
+    "systemctl poweroff --force || :; echo o >/proc/sysrq-trigger\n"
     "%end\n"
 )
 EXPECTED_GUARD_TRAP = (
     'trap \'status=$?; [ "$status" -eq 0 ] || '
     '{ printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console || :; '
-    "systemctl poweroff --force; echo o >/proc/sysrq-trigger; }' EXIT\n"
+    "systemctl poweroff --force || :; echo o >/proc/sysrq-trigger; }' EXIT\n"
 )
 
 
@@ -3216,7 +3216,7 @@ class HostNamePromptTests(unittest.TestCase):
 class OperatorKickstartTests(unittest.TestCase):
     def test_guard_first_text_unchanged_marker_last(self):
         text = "%pre\necho operator\n%end\n\tbootloader --leavebootorder\n%post\nprivate é\n%end\n"
-        composed = iso_chain._operator_kickstart(text).decode()
+        composed = iso_chain._operator_kickstart(text, failure_poweroff=False).decode()
         guard, rest = composed.split(text, 1)
         self.assertEqual(rest, EXPECTED_OPERATOR_MARKER)
         template = iso_chain.ROCKY_KICKSTART.read_text()
@@ -3232,25 +3232,31 @@ class OperatorKickstartTests(unittest.TestCase):
         self.assertIn('[ "$count" -eq 1 ]', check)
         self.assertNotIn("cat >", check)
         self.assertNotIn(" of=", check)
-        self.assertEqual(iso_chain._operator_kickstart(text), composed.encode())
+        self.assertEqual(
+            iso_chain._operator_kickstart(text, failure_poweroff=False), composed.encode()
+        )
 
     def test_failure_poweroff_traps_the_guard_and_adds_the_hook_only_when_set(self):
         text = "%pre\necho operator\n%end\n"
-        plain = iso_chain._operator_kickstart(text)
-        self.assertEqual(iso_chain._operator_kickstart(text, False), plain)
+        plain = iso_chain._operator_kickstart(text, failure_poweroff=False)
+        self.assertEqual(iso_chain._operator_kickstart(text, failure_poweroff=False), plain)
         self.assertNotIn(b"%onerror", plain)
         self.assertEqual(
-            iso_chain._operator_kickstart(text, True),
+            iso_chain._operator_kickstart(text, failure_poweroff=True),
             armed(plain.decode()).encode() + EXPECTED_FAILURE_HOOK.encode(),
         )
-        self.assertEqual(iso_chain._operator_kickstart(text, True).count(b"trap "), 2)
+        self.assertEqual(
+            iso_chain._operator_kickstart(text, failure_poweroff=True).count(b"trap "), 2
+        )
         own = "%pre\nset -eu\nfalse\n%end\n"
-        composed = iso_chain._operator_kickstart(own, True).decode()
+        composed = iso_chain._operator_kickstart(own, failure_poweroff=True).decode()
         self.assertEqual(composed.count("trap "), 2)
         self.assertIn(own, composed)
         with self.assertRaisesRegex(iso_chain.ValidationError, "^composed Kickstart exceeds"):
-            overhead = len(iso_chain._operator_kickstart("\n", True)) - 1
-            iso_chain._operator_kickstart("x" * (1024 * 1024 - overhead) + "\n", True)
+            overhead = len(iso_chain._operator_kickstart("\n", failure_poweroff=True)) - 1
+            iso_chain._operator_kickstart(
+                "x" * (1024 * 1024 - overhead) + "\n", failure_poweroff=True
+            )
 
     def test_media_carries_the_hook_for_each_operator_distribution(self):
         for name, factory, profile in (
@@ -3259,25 +3265,27 @@ class OperatorKickstartTests(unittest.TestCase):
             ("rhel", rhel_manifest_data, rhel_profile()),
         ):
             profile.pop("kickstart", None)
-            for armed in (False, True):
+            for opted in (False, True):
                 data = factory(
                     profiles={name: dict(profile, operator_kickstart="reboot\n")},
-                    **({"failure_poweroff": True} if armed else {}),
+                    **({"failure_poweroff": True} if opted else {}),
                 )
                 manifest, _, _ = iso_chain.load_manifest_bytes(json.dumps(data).encode())
                 artifact, rendered = iso_chain._profile_kickstart(manifest, name)
-                with self.subTest(distribution=name, armed=armed):
-                    self.assertEqual(rendered.endswith(EXPECTED_FAILURE_HOOK.encode()), armed)
+                with self.subTest(distribution=name, armed=opted):
+                    self.assertEqual(rendered.endswith(EXPECTED_FAILURE_HOOK.encode()), opted)
                     self.assertEqual(artifact.sha256, hashlib.sha256(rendered).hexdigest())
 
     def test_composed_size_is_bounded(self):
-        overhead = len(iso_chain._operator_kickstart("\n")) - 1
+        overhead = len(iso_chain._operator_kickstart("\n", failure_poweroff=False)) - 1
         text = "x" * (1024 * 1024 - overhead - 1) + "\n"
-        self.assertEqual(len(iso_chain._operator_kickstart(text)), 1024 * 1024)
+        self.assertEqual(
+            len(iso_chain._operator_kickstart(text, failure_poweroff=False)), 1024 * 1024
+        )
         with self.assertRaisesRegex(
             iso_chain.ValidationError, "^composed Kickstart exceeds 1 MiB$"
         ) as caught:
-            iso_chain._operator_kickstart("x" + text)
+            iso_chain._operator_kickstart("x" + text, failure_poweroff=False)
         self.assertNotIn("xxx", str(caught.exception))
 
 
@@ -3294,6 +3302,7 @@ class RhelKickstartTests(unittest.TestCase):
             with self.subTest(distribution=distribution):
                 self.assertNotIn("%onerror", plain)
                 self.assertEqual(armed_text, armed(plain) + EXPECTED_FAILURE_HOOK)
+                self.assertEqual(armed_text.count("trap "), 3)
 
     def test_template_matches_rockys_apart_from_its_header_and_volume_group(self):
         def split(text):

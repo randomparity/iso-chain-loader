@@ -196,7 +196,7 @@ OPERATOR_KICKSTART_MARKER = (
 # marker goes to the console directly; the leading newline keeps it on a line of its own.
 FAILURE_KICKSTART_MARKER = 'printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console || :'
 # systemctl ignores a power-off inside the %post chroot, so the kernel's sysrq power-off follows it.
-FAILURE_KICKSTART_POWEROFF = "systemctl poweroff --force; echo o >/proc/sysrq-trigger"
+FAILURE_KICKSTART_POWEROFF = "systemctl poweroff --force || :; echo o >/proc/sysrq-trigger"
 FAILURE_KICKSTART_HOOK = (
     "# ADR 0039: text mode asks instead of failing, so the error hook never runs there.\n"
     "cmdline\n"
@@ -1488,7 +1488,9 @@ def _profile_kickstart(manifest: Manifest, name: str) -> tuple[Artifact, bytes |
             or profile.distribution not in OPERATOR_STAGED_DISTRIBUTIONS
         ):
             return None
-        rendered = _operator_kickstart(profile.operator_text, manifest.failure_poweroff)
+        rendered = _operator_kickstart(
+            profile.operator_text, failure_poweroff=manifest.failure_poweroff
+        )
     elif profile.distribution in ("rocky", "rhel") and manifest.login_user is not None:
         rendered = _kickstart(manifest, profile.distribution)
     else:
@@ -1568,7 +1570,7 @@ def _profile_user_data(manifest: Manifest, name: str) -> bytes | None:
     return _ubuntu_user_data(manifest)
 
 
-def _operator_kickstart(text: str, failure_poweroff: bool = False) -> bytes:
+def _operator_kickstart(text: str, *, failure_poweroff: bool) -> bytes:
     """Return ADR 0018's guard, the operator Kickstart unchanged, then ADR 0021's marker.
 
     With the ADR 0038 opt-in, ADR 0039's failure hook follows the marker.
@@ -1953,7 +1955,7 @@ def _configuration_manifest(args: argparse.Namespace) -> tuple[Manifest, bytes, 
         if profile.distribution == "ubuntu":
             _operator_user_data(profile.operator_text, field)
         else:
-            _operator_kickstart(profile.operator_text, loaded[0].failure_poweroff)
+            _operator_kickstart(profile.operator_text, failure_poweroff=loaded[0].failure_poweroff)
         if profile.distribution not in OPERATOR_STAGED_DISTRIBUTIONS:
             _manifest_error(field, "build does not stage this distribution's file yet (ADR 0034)")
     return loaded
