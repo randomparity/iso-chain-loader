@@ -61,8 +61,9 @@ Verification:
 ## Task 4: Documentation and proof
 
 Files: `docs/adr/0040-*`, `docs/guides/verification.md`, `docs/guides/ubuntu.md`,
-`docs/guides/target-bound-media.md`, `AGENTS.md`, `.agents/skills/iso-chain/SKILL.md` where it
-states the contract, the Status line of `docs/adr/0039-*` (the only edit a merged ADR permits: one
+`docs/guides/target-bound-media.md` (only where it states the Kickstart clause), `AGENTS.md`,
+`.agents/skills/iso-chain/SKILL.md` where it states the contract, the Status line of
+`docs/adr/0039-*` (the only edit a merged ADR permits: one
 line naming ADR 0040), `docs/experiments/2026-12-15-ubuntu-failure-hook.md`.
 
 Verification:

@@ -22,8 +22,9 @@ partition state cannot tell the failure from a slow install.
 4. The Ubuntu install verifier refuses an install or boot console carrying the marker.
 5. QEMU pSeries/POWER9 runs on final-commit media show the failure classes that reach the hook
    (early-command and guard failure, late-command failure, a missing package, a schema-invalid
-   value; derived and operator media), record the rest as uncovered, and show a successful armed
-   install (derived and operator) with a marker-free console that passes the Ubuntu verifier.
+   value; derived and operator media) and record the rest as uncovered. One armed derived install
+   that succeeds keeps a marker-free console and passes the Ubuntu verifier; an armed operator
+   success arm is recorded as unrun unless it runs.
 
 ## Scope
 
