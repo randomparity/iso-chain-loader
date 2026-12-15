@@ -22,7 +22,8 @@ Gate: `just check`, `just check-tests`.
 Files: `scripts/iso_chain.py`, `tests/test_iso_chain.py`.
 Interfaces: `FAILURE_UBUNTU_ERROR_COMMANDS: list[list[str]]`;
 `_operator_user_data(text: str, field: str, *, failure_poweroff: bool = False) -> bytes`; callers
-`_profile_user_data` and `_validate_configuration_args` pass `manifest.failure_poweroff`.
+`_profile_user_data` and `_configuration_manifest` (the `validate-config` composition) pass
+`manifest.failure_poweroff`.
 
 Verification:
 
@@ -33,8 +34,9 @@ Verification:
 ## Task 2: Refusal
 
 Files: same. Interfaces: `_operator_autoinstall(text: str, field: str) -> dict[str, object]`
-(the existing parse and its one error); `_refuse_operator_failure_hook(profiles)` also refuses
-`error-commands` in an Ubuntu operator profile.
+(the existing parse and its one error); `_refuse_operator_failure_hook(profiles)` is restructured:
+its Kickstart-only `continue` becomes a per-distribution branch that also refuses `error-commands`
+in an Ubuntu operator profile.
 
 Verification:
 
@@ -60,10 +62,12 @@ Verification:
 
 Files: `docs/adr/0040-*`, `docs/guides/verification.md`, `docs/guides/ubuntu.md`,
 `docs/guides/target-bound-media.md`, `AGENTS.md`, `.agents/skills/iso-chain/SKILL.md` where it
-states the contract, `docs/experiments/2026-12-15-ubuntu-failure-hook.md`.
+states the contract, the Status line of `docs/adr/0039-*` (the only edit a merged ADR permits: one
+line naming ADR 0040), `docs/experiments/2026-12-15-ubuntu-failure-hook.md`.
 
 Verification:
 
-- Contract: links and formatting. Mode: focused-test. `just check-markdown`.
+- Contract: links and formatting. Mode: focused-test. `just check-markdown`; the Ubuntu clause in
+  AGENTS.md and the guides is checked by `rg -n 'error-commands' AGENTS.md docs/guides`.
 - Contract: subiquity behavior. Mode: task-test-not-applicable: QEMU pSeries/POWER9 runs recorded in
   the experiment; each arm names its build commit and limits.

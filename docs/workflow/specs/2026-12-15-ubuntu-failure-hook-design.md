@@ -20,8 +20,10 @@ partition state cannot tell the failure from a slow install.
    and never the file's text.
 3. Without the opt-in, rendered and composed user data is byte-identical to today's.
 4. The Ubuntu install verifier refuses an install or boot console carrying the marker.
-5. QEMU pSeries/POWER9 runs show which failure classes reach the hook; the rest are recorded as
-   uncovered.
+5. QEMU pSeries/POWER9 runs on final-commit media show the failure classes that reach the hook
+   (early-command and guard failure, late-command failure, a missing package, a schema-invalid
+   value; derived and operator media), record the rest as uncovered, and show a successful armed
+   install (derived and operator) with a marker-free console that passes the Ubuntu verifier.
 
 ## Scope
 
@@ -30,7 +32,8 @@ asset `assets/autoinstall/ubuntu-26.04.1.json`, the Kickstart code and the launc
 no ownership move is needed, and no caller or path becomes obsolete.
 
 - **Hook.** `FAILURE_UBUNTU_ERROR_COMMANDS`, one constant of one `["sh", "-c", script]` command that
-  writes the marker to `/dev/console` and runs `systemctl poweroff --force`. Subiquity runs it
+  writes the marker to `/dev/console` (a failed write is tolerated) and then runs
+  `systemctl poweroff --force`. Subiquity runs it
   in the installer environment, not a chroot, and its output otherwise goes to a log. One stage,
   `installer`: the hook cannot name the failing step.
 - **Rendering.** `_ubuntu_user_data` sets `error-commands` when `manifest.failure_poweroff`;
