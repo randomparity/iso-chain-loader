@@ -64,8 +64,11 @@ HMC/VIOS orchestration belongs to #6; firmware security and native PowerVM proof
   for Fedora, Rocky and RHEL; `operator_user_data` for Ubuntu; openSUSE has none) stages the
   operator's file, refuses login values and `install`, and leaves accounts, privileges, installed
   boot, login and network to that file. Composition adds the fixed blank-disk guard and
-  completion marker and, only with `failure_poweroff`, the fixed failure block
-  ([ADR 0039](docs/adr/0039-end-failed-kickstart-installs-in-poweroff-on-request.md)). The Fedora, Rocky and Ubuntu install commands and verifiers accept operator
+  completion marker and, only with `failure_poweroff`, the fixed failure block (Kickstart,
+  [ADR 0039](docs/adr/0039-end-failed-kickstart-installs-in-poweroff-on-request.md)) or fixed
+  `error-commands` (Ubuntu,
+  [ADR 0040](docs/adr/0040-end-failed-ubuntu-autoinstalls-in-poweroff-on-request.md)). The Fedora,
+  Rocky and Ubuntu install commands and verifiers accept operator
   media and record `boot_stop: installed-disk-handoff` instead of a login prompt; RHEL waits for
   #97
   ([ADR 0034](docs/adr/0034-carry-operator-installer-configuration-in-the-manifest.md),
@@ -85,7 +88,12 @@ HMC/VIOS orchestration belongs to #6; firmware security and native PowerVM proof
   two fixed fixtures, Kickstart syntax errors and operator `%pre --erroronfail` and
   `%post --erroronfail` failures stay uncovered
   ([ADR 0039](docs/adr/0039-end-failed-kickstart-installs-in-poweroff-on-request.md),
-  [QEMU proof](docs/experiments/2026-12-14-kickstart-failure-hook.md)).
+  [QEMU proof](docs/experiments/2026-12-14-kickstart-failure-hook.md)). Derived and operator Ubuntu
+  user data with it carry fixed autoinstall `error-commands` that print the same marker and power
+  off, and the build refuses operator user data that declares `error-commands`; failures subiquity's
+  error handler never runs stay uncovered
+  ([ADR 0040](docs/adr/0040-end-failed-ubuntu-autoinstalls-in-poweroff-on-request.md),
+  [QEMU proof](docs/experiments/2026-12-15-ubuntu-failure-hook.md)).
 - Keep manifests, media, source trees, logs, access logs, disk hashes and packet captures private:
   `umask 077`, fresh paths per run, never commit them. Errors must not echo private/untrusted data.
 - Claim success only from canonical evidence records binding console, access-log, capture and

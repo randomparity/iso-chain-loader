@@ -49,8 +49,9 @@ hook present found where that handler does and does not run (see
 - The power-off is unproven on native PowerVM (#6), as for ADR 0038 and ADR 0039.
 - A forced power-off drops the installer's RAM-resident logs and leaves a partly written disk; the
   next install's blank-disk guard then refuses it until the disk is cleared.
-- Subiquity echoes a running command's text to the console, so a failing install prints the marker
-  text twice (the command line and the output); the verifier matches the marker anywhere in a line.
+- Subiquity echoes a running command's text to the console, so a failing install prints text that
+  matches the marker pattern two to four more times than the one marker line; the verifier matches
+  the marker anywhere in a line.
 
 ## Considered & rejected
 
@@ -59,9 +60,9 @@ hook present found where that handler does and does not run (see
   power-off.
 - **Override an operator's `error-commands`.** judgment: fit; silently dropping an operator's
   commands breaks the byte-for-byte contract of ADR 0034.
-- **A sysrq fallback after `systemctl`.** verified: five QEMU runs of 26.04.1 (early, guard, late,
-  package and schema failures) each ended in `reboot: Power down` from `systemctl poweroff --force`
-  alone.
+- **A sysrq fallback after `systemctl`.** verified: six QEMU arms of 26.04.1 on commit d13ac52
+  (derived and operator guard, early, late, package and schema failures) each ended in
+  `reboot: Power down` from `systemctl poweroff --force` alone.
 - **Only `shutdown: poweroff`.** verified: in subiquity snap 7406 (`server/server.py`,
   `server/controllers/shutdown.py`) `ShutdownController` acts after the install completes, while the
   error handler runs `error-commands` and then sets the error state; no shutdown follows.

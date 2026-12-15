@@ -154,7 +154,10 @@ document as `/user-data` beside an empty `/meta-data` and binds its size and SHA
 command line, as for the derived user data. The composition puts the blank-disk guard (exactly one
 non-optical disk, zero first and last MiB) first in `early-commands` and the `grubenv` completion
 marker last in `late-commands`, your other keys and commands unchanged; the document may not exceed
-1 MiB once composed. The ISO's menu then boots only a marked disk.
+1 MiB once composed. The ISO's menu then boots only a marked disk. With `failure_poweroff: true` the
+composition also adds the fixed `error-commands` failure hook, and the build refuses a file whose
+autoinstall object already has an `error-commands` key
+([failure end state](verification.md#ubuntu-autoinstall)).
 
 The file owns accounts, privileges, host name, installed network, storage and the mirror policy; the
 tool does not read or check them. Write the guest network yourself, matching the manifest MAC with
