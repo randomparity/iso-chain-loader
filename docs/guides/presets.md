@@ -67,7 +67,9 @@ identifiers.
 No repository is added. Optional packages must exist in the selected source; availability and
 dependency resolution happen during installation. Missing packages fail installation without a
 completion marker. Installed packages retain the existing unpinned repository-content limitation.
-The blank-disk/controller guards, completion marker and unprivileged key-only login remain fixed.
+The blank-disk/controller guards, completion marker and key-only login remain fixed; the login
+user is unprivileged unless the target sets `login_admin`
+([ADR 0037](../adr/0037-grant-the-login-user-passwordless-sudo-on-request.md)).
 
 Run the [Rocky install proof](rocky.md#unattended-installation) with the effective embedded manifest
 and the same commit that built the media. Its canonical evidence must bind console, access log,

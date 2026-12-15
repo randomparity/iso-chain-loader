@@ -52,11 +52,14 @@ HMC/VIOS orchestration belongs to #6; firmware security and native PowerVM proof
   [operator](docs/adr/0034-carry-operator-installer-configuration-in-the-manifest.md)).
 - Login values travel only in the digest-bound manifest; build refuses them unless every carried
   profile applies them. Preserve derived Rocky/RHEL Kickstart and Ubuntu user data and grant the
-  login user no administrative access ([login](docs/adr/0017-carry-login-values-in-the-manifest.md),
+  login user no administrative access unless the digest-bound `login_admin: true` opts in to one
+  fixed passwordless sudoers rule on Rocky, RHEL and Ubuntu keyed media, with root still locked and
+  no password in the manifest ([login](docs/adr/0017-carry-login-values-in-the-manifest.md),
   [Rocky](docs/adr/0019-install-rocky-unattended-from-a-derived-kickstart.md),
   [RHEL](docs/adr/0031-install-rhel-unattended-from-a-derived-kickstart.md),
   [Ubuntu](docs/adr/0020-install-ubuntu-unattended-from-iso-carried-user-data.md),
-  [privileges](docs/adr/0023-grant-the-login-user-no-administrative-access.md)). These rules
+  [privileges](docs/adr/0023-grant-the-login-user-no-administrative-access.md),
+  [opt-in grant](docs/adr/0037-grant-the-login-user-passwordless-sudo-on-request.md)). These rules
   govern the manifest's login values and derived answers only. Operator mode (`operator_kickstart`
   for Fedora, Rocky and RHEL; `operator_user_data` for Ubuntu; openSUSE has none) stages the
   operator's file, refuses login values and `install`, and leaves accounts, privileges, installed

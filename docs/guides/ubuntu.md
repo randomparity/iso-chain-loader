@@ -103,8 +103,9 @@ datasource at the ISO's label. The user data is one JSON document after `#cloud-
 key is one quoted value. Its autoinstall configuration:
 
 - creates the login user with no password, the manifest's keys, and no sudo rule or group
-  (ADR 0023); no `identity` section exists, root stays locked, and the SSH server allows no
-  password logins;
+  (ADR 0023), unless the manifest sets `login_admin` (ADR 0037), which adds cloud-init's
+  `sudo` entry that needs no login secret; no `identity` section exists, root stays locked, and the
+  SSH server allows no password logins;
 - in `early-commands`, counts the non-optical disks as the launcher does, stops unless exactly
   one is present with zero first and last MiB, and prints `autoinstall-disk: passed <disk>`; the
   `direct` storage layout then uses that disk;

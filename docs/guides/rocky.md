@@ -88,7 +88,8 @@ its size and SHA-256 on the kernel command line, so the launcher mounts the medi
 Kickstart, and passes `inst.ks=cdrom:LABEL=...` beside `inst.repo=`. The Kickstart:
 
 - creates the login user with no password and one `sshkey` line per key, each quoted with
-  `shlex.quote`, and keeps root locked; the user gets no sudo rule or group (ADR 0023);
+  `shlex.quote`, and keeps root locked; the user gets no sudo rule or group (ADR 0023), unless
+  the manifest sets `login_admin` (ADR 0037), which adds one passwordless sudoers drop-in;
 - in `%pre`, counts the non-optical disks as the launcher does and stops unless exactly one is
   present with zero first and last MiB, then partitions that disk by its live name with a PReP
   partition, `/boot`, and an LVM root, and installs GRUB with `--leavebootorder` so the firmware
