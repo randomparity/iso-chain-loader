@@ -36,7 +36,12 @@ The request may also carry `ssh_authorized_keys`, 1 to 16 public keys that are e
 line of 1 to 8,192 characters, and `login_user`, matching `[a-z_][a-z0-9_-]{0,31}`; they appear
 together or not at all, the same bounds hmcpctl applies in built mode. They become top-level fields
 of the composed manifest, so its digest binds them, and they never reach the kernel command line
-or the result ([ADR 0017](../adr/0017-carry-login-values-in-the-manifest.md)). The Rocky, RHEL
+or the result ([ADR 0017](../adr/0017-carry-login-values-in-the-manifest.md)). The request may
+also carry `login_admin: true`, only with those two fields and never `false`, which gives the
+login user one passwordless sudoers rule on Rocky, RHEL and Ubuntu media while root stays locked;
+every holder of a listed key is then root on that guest. The digest binds it, the shared block
+cannot carry it, and operator-file media refuses it
+([ADR 0037](../adr/0037-grant-the-login-user-passwordless-sudo-on-request.md)). The Rocky, RHEL
 and Ubuntu profiles apply them, as their unattended installs
 ([Rocky](rocky.md#unattended-installation), [RHEL](rhel.md#unattended-installation),
 [Ubuntu](ubuntu.md#unattended-installation)) describe, so `build` and

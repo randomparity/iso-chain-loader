@@ -4,6 +4,9 @@
 
 Accepted
 
+> **Amended by [0037](0037-grant-the-login-user-passwordless-sudo-on-request.md)**
+> (2026-12-14): the no-grant default stands; the manifest may opt in to one passwordless sudoers rule.
+
 ## Context
 
 Keyed media installs Rocky from a build-derived Kickstart (ADR 0019) and Ubuntu from ISO-root user

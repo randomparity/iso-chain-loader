@@ -436,6 +436,35 @@ class TargetRequestTests(unittest.TestCase):
                 compose(request)
             self.assertNotIn(opaque, str(caught.exception))
 
+    def test_composes_login_admin_for_v1_and_v2(self):
+        login = {"ssh_authorized_keys": [KEY], "login_user": "core"}
+        plain, plain_canonical, plain_digest = self.compose(target_request(**login))
+        self.assertFalse(plain.login_admin)
+        self.assertNotIn(b"login_admin", plain_canonical)
+        manifest, canonical, digest = self.compose(target_request(login_admin=True, **login))
+        self.assertTrue(manifest.login_admin)
+        self.assertIn(b'"login_admin":true', canonical)
+        self.assertNotEqual(digest, plain_digest)
+        self.assertTrue(self.compose_v2(self.v2(login_admin=True))[0].login_admin)
+        self.assertFalse(self.compose_v2(self.v2())[0].login_admin)
+        opaque = "opaque-request-admin"
+        for request, compose in (
+            (target_request(login_admin=False, **login), self.compose),
+            (target_request(login_admin=opaque, **login), self.compose),
+            (target_request(login_admin=True), self.compose),
+            (self.v2(login_admin=1), self.compose_v2),
+            (self.v2(login_admin="true"), self.compose_v2),
+        ):
+            with (
+                self.subTest(request=request),
+                self.assertRaisesRegex(iso_chain.ValidationError, "login_admin") as caught,
+            ):
+                compose(request)
+            self.assertNotIn(opaque, str(caught.exception))
+        shared = {"format": "iso-chain-block-v1", "login_admin": True}
+        with self.assertRaisesRegex(iso_chain.ValidationError, "block"):
+            self.compose_v2(self.v2(), shared)
+
     def test_composes_login_values(self):
         manifest, canonical, _ = self.compose(
             target_request(ssh_authorized_keys=[KEY], login_user="core")
@@ -758,6 +787,31 @@ class ManifestV4Tests(unittest.TestCase):
             ):
                 self.load(manifest_data(hostname=value))
             self.assertNotIn(opaque, str(caught.exception))
+
+    def test_login_admin_is_optional_digest_bound_and_exact(self):
+        login = {"ssh_authorized_keys": [KEY], "login_user": "core"}
+        plain, plain_canonical, plain_digest = self.load(manifest_data(**login))
+        self.assertFalse(plain.login_admin)
+        self.assertNotIn(b"login_admin", plain_canonical)
+        manifest, canonical, digest = self.load(manifest_data(login_admin=True, **login))
+        self.assertTrue(manifest.login_admin)
+        self.assertIn(b'"login_admin":true', canonical)
+        self.assertNotEqual(digest, plain_digest)
+        self.assertEqual(iso_chain._canonical_bytes(iso_chain._manifest_data(manifest)), canonical)
+        self.assertEqual(
+            iso_chain._kernel_arguments(manifest, "0" * 64, "fedora"),
+            iso_chain._kernel_arguments(plain, "0" * 64, "fedora"),
+        )
+        opaque = "opaque-admin"
+        for value in (False, 0, 1, None, "true", opaque, [True]):
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(iso_chain.ValidationError, "login_admin") as caught,
+            ):
+                self.load(manifest_data(login_admin=value, **login))
+            self.assertNotIn(opaque, str(caught.exception))
+        with self.assertRaisesRegex(iso_chain.ValidationError, "login_admin: requires login_user"):
+            self.load(manifest_data(login_admin=True))
 
     def test_login_values_are_optional_bounded_and_not_echoed(self):
         keyless, plain, plain_digest = self.load(manifest_data())
@@ -1609,6 +1663,10 @@ class ManifestV4Tests(unittest.TestCase):
             (
                 rocky_manifest_data(profiles={"rocky": rocky}, hostname="node.example.test"),
                 "^manifest hostname: must be absent with operator configuration",
+            ),
+            (
+                rocky_manifest_data(profiles={"rocky": rocky}, login_admin=True),
+                "^manifest login_admin: must be absent with operator configuration",
             ),
         ]
         for data, reason in cases:
@@ -2727,6 +2785,16 @@ class BuildTests(unittest.TestCase):
             self.verify(content)
 
 
+SUDOERS_DROP_IN = (
+    "cat >/etc/sudoers.d/90-iso-chain-login <<'ISO_CHAIN_SUDOERS'\n"
+    "core ALL=(ALL) NOPASSWD:ALL\n"
+    "ISO_CHAIN_SUDOERS\n"
+    "chmod 0440 /etc/sudoers.d/90-iso-chain-login\n"
+    "restorecon /etc/sudoers.d/90-iso-chain-login\n"
+    "visudo -cf /etc/sudoers.d/90-iso-chain-login\n"
+)
+
+
 class RockyKickstartTests(unittest.TestCase):
     def render(self, keys=(KEY,), **changes):
         data = rocky_manifest_data(ssh_authorized_keys=list(keys), login_user="core", **changes)
@@ -2812,6 +2880,19 @@ class RockyKickstartTests(unittest.TestCase):
             "--iscrypted",
         ):
             self.assertNotIn(grant, rendered)
+
+    def test_login_admin_renders_the_fixed_rule_and_nothing_else(self):
+        plain = self.render()
+        granted = self.render(login_admin=True)
+        self.assertEqual(granted.count(SUDOERS_DROP_IN), 1)
+        self.assertEqual(granted.replace(SUDOERS_DROP_IN, ""), plain)
+        self.assertLess(granted.index(SUDOERS_DROP_IN), granted.index("iso_chain_installed=1"))
+        commands = [
+            line for line in granted.splitlines() if line.split(" ")[0] in ("user", "rootpw")
+        ]
+        self.assertEqual(commands, ["user --name=core", "rootpw --lock"])
+        for forbidden in ("wheel", "--groups", "--password", "--iscrypted", "usermod", "chpasswd"):
+            self.assertNotIn(forbidden, granted)
 
     def test_generated_lines_start_with_fixed_commands(self):
         template = iso_chain.ROCKY_KICKSTART.read_text()
@@ -3030,6 +3111,14 @@ class RhelKickstartTests(unittest.TestCase):
         ):
             self.assertNotIn(grant, rendered)
 
+    def test_login_admin_renders_the_fixed_rule_and_nothing_else(self):
+        plain = self.render(rhel_manifest_data, "rhel")
+        granted = self.render(rhel_manifest_data, "rhel", login_admin=True)
+        self.assertEqual(granted.count(SUDOERS_DROP_IN), 1)
+        self.assertEqual(granted.replace(SUDOERS_DROP_IN, ""), plain)
+        self.assertLess(granted.index(SUDOERS_DROP_IN), granted.index("iso_chain_installed=1"))
+        self.assertIn("\nrootpw --lock\n", granted)
+
     def test_refuses_unrenderable_values_without_echoing_them(self):
         opaque = "--opaque-key-value"
         for keys, changes, field in (
@@ -3178,6 +3267,17 @@ class UbuntuUserDataTests(unittest.TestCase):
         self.assertNotIn("identity", autoinstall)
         for grant in ("wheel", "sudo", "admin", "usermod", "gpasswd", "groups", "chpasswd"):
             self.assertNotIn(grant, rendered.decode())
+
+    def test_login_admin_adds_only_the_sudo_rule(self):
+        plain = self.document(self.render())["user-data"]
+        granted = self.document(self.render(login_admin=True))["user-data"]
+        [user] = granted.pop("users")
+        self.assertEqual(user.pop("sudo"), "ALL=(ALL) NOPASSWD:ALL")
+        [plain_user] = plain.pop("users")
+        self.assertEqual(user, plain_user)
+        self.assertEqual(granted, plain)
+        self.assertIs(granted["disable_root"], True)
+        self.assertIs(user["lock_passwd"], True)
 
     def test_the_largest_login_values_fit_the_user_data_bound(self):
         wide = self.render(["\U0001f511" * iso_chain.MAX_KEY_LENGTH] * iso_chain.MAX_KEYS)
@@ -9059,6 +9159,7 @@ class OfflineValidationTests(unittest.TestCase):
             ubuntu_manifest_data(lpar="private-canary-", **login),
             rocky_manifest_data(login_user="core", ssh_authorized_keys=["-private-canary"]),
             rocky_manifest_data(login_user="core", ssh_authorized_keys=["private-canary\n"]),
+            manifest_data(login_admin=True, **login),
         ):
             self.config.write_text(json.dumps(data))
             result = self.cli("--config", self.config)
