@@ -96,10 +96,19 @@ LOGIN_USER = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 MAX_KEYS = 16
 MAX_KEY_LENGTH = 8192
 OPTIONAL_ROOT_FIELDS = frozenset(
-    {"operation_binding", "ssh_authorized_keys", "login_user", "hostname", "login_admin"}
+    {
+        "operation_binding",
+        "ssh_authorized_keys",
+        "login_user",
+        "hostname",
+        "login_admin",
+        "failure_poweroff",
+    }
 )
 # ADR 0037: the one rule the opt-in grants the login user, rendered verbatim after the user name.
 LOGIN_ADMIN_RULE = "ALL=(ALL) NOPASSWD:ALL"
+# ADR 0038: the launcher's failure line; the verifier refuses it anywhere in a console.
+FAILURE_MARKER = re.compile(r"ISO_CHAIN: failed stage=")
 MAC = re.compile(r"^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$")
 DNS_LABEL = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 # ADR 0036: the installed host name is a lower-case DNS name of at most 64 characters,
@@ -300,6 +309,7 @@ class Manifest:
     install: InstallConfig | None = None
     hostname: str | None = None
     login_admin: bool = False
+    failure_poweroff: bool = False
 
     @property
     def host_name(self) -> str:
@@ -378,6 +388,7 @@ def _manifest_error(field: str, rule: str) -> None:
         "operation_binding",
         "hostname",
         "login_admin",
+        "failure_poweroff",
         "login_user",
         "ssh_authorized_keys",
         "network",
@@ -944,7 +955,7 @@ def _compose_target_v2(request: object, base: Path, block: Path | None) -> bytes
     }
     composed.update(
         (key, request[key])
-        for key in ("operation_binding", "hostname", "login_admin")
+        for key in ("operation_binding", "hostname", "login_admin", "failure_poweroff")
         if key in request
     )
     try:
@@ -1040,6 +1051,15 @@ def _login_admin(root: dict[str, object], user: str | None) -> bool:
         _manifest_error("login_admin", "must be true when present")
     if user is None:
         _manifest_error("login_admin", "requires login_user and ssh_authorized_keys")
+    return True
+
+
+def _failure_poweroff(root: dict[str, object]) -> bool:
+    """Return whether the manifest opts in to ADR 0038's power-off; only true is canonical."""
+    if "failure_poweroff" not in root:
+        return False
+    if root["failure_poweroff"] is not True:
+        _manifest_error("failure_poweroff", "must be true when present")
     return True
 
 
@@ -1202,6 +1222,7 @@ def load_manifest_bytes(encoded: bytes) -> tuple[Manifest, bytes, str]:
         _manifest_error("operation_binding", "must be 32 lower-case hex digits")
     keys, user = _login(root)
     login_admin = _login_admin(root, user)
+    failure_poweroff = _failure_poweroff(root)
     network = _validate_network(root["network"])
     for name, profile in profiles:
         # casper's ip= carries one gateway and at most two DNS servers (ADR 0012).
@@ -1234,6 +1255,7 @@ def load_manifest_bytes(encoded: bytes) -> tuple[Manifest, bytes, str]:
         login_user=user,
         hostname=hostname,
         login_admin=login_admin,
+        failure_poweroff=failure_poweroff,
     )
     if "install" in root:
         manifest = replace(manifest, install=_install_config(root["install"], manifest))
@@ -1296,6 +1318,8 @@ def _manifest_data(manifest: Manifest) -> dict[str, object]:
         result["operation_binding"] = manifest.operation_binding
     if manifest.hostname is not None:
         result["hostname"] = manifest.hostname
+    if manifest.failure_poweroff:
+        result["failure_poweroff"] = True
     if manifest.login_user is not None:
         result["ssh_authorized_keys"] = list(manifest.ssh_authorized_keys)
         result["login_user"] = manifest.login_user
@@ -1600,6 +1624,7 @@ def _kernel_arguments(manifest: Manifest, digest: str, profile: str) -> list[str
     args = [
         f"iso_chain.lpar={manifest.lpar}",
         *([f"iso_chain.hostname={manifest.hostname}"] if manifest.hostname else []),
+        *(["iso_chain.failure_poweroff=1"] if manifest.failure_poweroff else []),
         f"iso_chain.mac={manifest.network.mac}",
         f"iso_chain.address={manifest.network.address}",
         *(
@@ -3319,6 +3344,7 @@ def verify_launcher_log(log: Path, manifest: Manifest, expected_profile: str) ->
             "kexec-unload: failed",
         )
         or ("iso-chain" in line and "failed" in line.lower())
+        or FAILURE_MARKER.search(line)
         for line in visible
     ) or any(
         "failed" in line.lower() or "emergency" in line.lower()
