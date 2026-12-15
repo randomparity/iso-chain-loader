@@ -191,16 +191,24 @@ OPERATOR_KICKSTART_MARKER = (
     "grub2-editenv /boot/grub2/grubenv set iso_chain_installed=1\n"
     "%end\n"
 )
-# ADR 0039: the fixed hook that ends a failed Anaconda run in ADR 0038's marker and a power-off. It
-# runs in the installer environment, whose script output goes to a log, so the marker is written to
-# the console directly; a leading newline keeps it on a line of its own after Anaconda's text.
+# ADR 0039: the fixed hook that ends a failed Anaconda run in ADR 0038's marker and a power-off.
+# Anaconda runs %onerror in the installer environment, whose script output goes to a log, so the
+# marker goes to the console directly; the leading newline keeps it on a line of its own.
+FAILURE_KICKSTART_MARKER = 'printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console'
+FAILURE_KICKSTART_POWEROFF = "systemctl poweroff --force"
 FAILURE_KICKSTART_HOOK = (
     "%onerror --interpreter=/bin/sh\n"
     "# ADR 0039: the installer failed; print ADR 0038's marker and power off.\n"
-    "printf '\\nISO_CHAIN: failed stage=installer\\n' >/dev/console\n"
-    "systemctl poweroff --force\n"
+    f"{FAILURE_KICKSTART_MARKER}\n{FAILURE_KICKSTART_POWEROFF}\n"
     "%end\n"
 )
+# Anaconda does not run %onerror when a %pre script fails, so the tool-owned blank-disk guard (ADR
+# 0018) ends in the same marker and power-off through an EXIT trap instead.
+FAILURE_KICKSTART_TRAP = (
+    f'trap \'status=$?; [ "$status" -eq 0 ] || {{ {FAILURE_KICKSTART_MARKER}; '
+    f"{FAILURE_KICKSTART_POWEROFF}; }}' EXIT\n"
+)
+GUARD_START = "set -eu\nzero="
 # ADR 0039: a section header or inclusion line, read as pykickstart reads it: the first token of a
 # line after joining continuations, optionally quoted. A line inside a script body that looks like
 # one is refused too, because refusing is cheaper than parsing the shell.
@@ -1436,6 +1444,8 @@ def _kickstart(manifest: Manifest, distribution: str) -> bytes:
     ]
     template = RHEL_KICKSTART if distribution == "rhel" else ROCKY_KICKSTART
     content = template.read_bytes()
+    if manifest.failure_poweroff:
+        content = _arm_guard(content.decode()).encode()
     if distribution == "rocky" and manifest.install is not None:
         install = manifest.install
         content = content.replace(b"\nlang en_US.UTF-8\n", f"\nlang {install.locale}\n".encode())
@@ -1451,6 +1461,11 @@ def _kickstart(manifest: Manifest, distribution: str) -> bytes:
     if len(rendered) > MAX_KICKSTART_BYTES:
         raise ValidationError("rendered Kickstart exceeds 1 MiB")
     return rendered
+
+
+def _arm_guard(text: str) -> str:
+    """Add ADR 0039's EXIT trap to the first blank-disk guard script in text."""
+    return text.replace(GUARD_START, "set -eu\n" + FAILURE_KICKSTART_TRAP + "zero=", 1)
 
 
 def _profile_kickstart(manifest: Manifest, name: str) -> tuple[Artifact, bytes | None] | None:
@@ -1552,7 +1567,9 @@ def _operator_kickstart(text: str, failure_poweroff: bool = False) -> bytes:
     # Anaconda runs %pre scripts in file order before installing and %post scripts in file order
     # after it, so the guard precedes every operator section and the marker follows them all.
     template = ROCKY_KICKSTART.read_text()
-    check = template[template.index("set -eu\nzero=") : template.index("cat >/tmp/iso-chain-disk")]
+    check = template[template.index(GUARD_START) : template.index("cat >/tmp/iso-chain-disk")]
+    if failure_poweroff:
+        check = _arm_guard(check)
     guard = (
         "%pre --erroronfail --interpreter=/bin/sh\n"
         "# ADR 0018, ADR 0034: the blank-disk guard runs before every operator section.\n"

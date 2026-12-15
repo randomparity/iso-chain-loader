@@ -2947,10 +2947,20 @@ SUDOERS_DROP_IN = (
 EXPECTED_FAILURE_HOOK = (
     "%onerror --interpreter=/bin/sh\n"
     "# ADR 0039: the installer failed; print ADR 0038's marker and power off.\n"
-    "printf '\\nISO_CHAIN: failed stage=installer\\n' >/dev/console\n"
+    'printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console\n'
     "systemctl poweroff --force\n"
     "%end\n"
 )
+EXPECTED_GUARD_TRAP = (
+    'trap \'status=$?; [ "$status" -eq 0 ] || '
+    '{ printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console; '
+    "systemctl poweroff --force; }' EXIT\n"
+)
+
+
+def armed(text):
+    """The default Kickstart text with ADR 0039's guard trap added after its first set -eu."""
+    return text.replace("set -eu\nzero=", "set -eu\n" + EXPECTED_GUARD_TRAP + "zero=", 1)
 
 
 class RockyKickstartTests(unittest.TestCase):
@@ -2961,11 +2971,13 @@ class RockyKickstartTests(unittest.TestCase):
 
     def test_failure_poweroff_appends_one_fixed_hook_and_nothing_else(self):
         plain = self.render()
-        armed = self.render(failure_poweroff=True)
+        armed_text = self.render(failure_poweroff=True)
         self.assertNotIn("%onerror", plain)
-        self.assertEqual(armed, plain + EXPECTED_FAILURE_HOOK)
-        self.assertEqual(armed.count("%onerror"), 1)
-        self.assertEqual(armed.count("--erroronfail"), plain.count("--erroronfail"))
+        self.assertNotIn("trap", plain)
+        self.assertEqual(armed_text, armed(plain) + EXPECTED_FAILURE_HOOK)
+        self.assertEqual(armed_text.count("%onerror"), 1)
+        self.assertEqual(armed_text.count("trap "), 1)
+        self.assertEqual(armed_text.count("--erroronfail"), plain.count("--erroronfail"))
 
     def test_custom_install_settings(self):
         settings = install_data(
@@ -3205,15 +3217,16 @@ class OperatorKickstartTests(unittest.TestCase):
         self.assertNotIn(" of=", check)
         self.assertEqual(iso_chain._operator_kickstart(text), composed.encode())
 
-    def test_failure_poweroff_adds_the_hook_after_the_marker_only_when_set(self):
+    def test_failure_poweroff_traps_the_guard_and_adds_the_hook_only_when_set(self):
         text = "%pre\necho operator\n%end\n"
         plain = iso_chain._operator_kickstart(text)
         self.assertEqual(iso_chain._operator_kickstart(text, False), plain)
         self.assertNotIn(b"%onerror", plain)
         self.assertEqual(
             iso_chain._operator_kickstart(text, True),
-            plain + EXPECTED_FAILURE_HOOK.encode(),
+            armed(plain.decode()).encode() + EXPECTED_FAILURE_HOOK.encode(),
         )
+        self.assertEqual(iso_chain._operator_kickstart(text, True).count(b"trap "), 1)
         with self.assertRaisesRegex(iso_chain.ValidationError, "^composed Kickstart exceeds"):
             overhead = len(iso_chain._operator_kickstart("\n", True)) - 1
             iso_chain._operator_kickstart("x" * (1024 * 1024 - overhead) + "\n", True)
@@ -3256,10 +3269,10 @@ class RhelKickstartTests(unittest.TestCase):
     def test_failure_poweroff_appends_one_fixed_hook_and_nothing_else(self):
         for factory, distribution in ((rhel_manifest_data, "rhel"), (rocky_manifest_data, "rocky")):
             plain = self.render(factory, distribution)
-            armed = self.render(factory, distribution, failure_poweroff=True)
+            armed_text = self.render(factory, distribution, failure_poweroff=True)
             with self.subTest(distribution=distribution):
                 self.assertNotIn("%onerror", plain)
-                self.assertEqual(armed, plain + EXPECTED_FAILURE_HOOK)
+                self.assertEqual(armed_text, armed(plain) + EXPECTED_FAILURE_HOOK)
 
     def test_template_matches_rockys_apart_from_its_header_and_volume_group(self):
         def split(text):
