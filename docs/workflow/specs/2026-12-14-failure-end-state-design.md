@@ -1,11 +1,13 @@
 # Opt-in Failure End State Design
 
-ADR: [0038](../../adr/0038-end-failed-launcher-gates-in-poweroff-on-request.md). Issue #173, epic #169.
+ADR: [0038](../../adr/0038-end-failed-launcher-gates-in-poweroff-on-request.md). Issue #173 of
+epic #169.
 
 ## Problem
 
 A failed launcher gate ends in the initramfs emergency shell and waits forever. An orchestrator
-cannot tell it from a slow install, and later installer hooks (#174, #175) have no setting to key on.
+cannot tell it from a slow install, and later installer hooks (#174, #175) have no setting to key
+on.
 
 ## Success
 
@@ -16,7 +18,8 @@ cannot tell it from a slow install, and later installer hooks (#174, #175) have 
    today's; with it, one extra argument `iso_chain.failure_poweroff=1` and both bounds hold.
 3. With the opt-in, each launcher `fail` (stages `configuration`, `adapter-match`, `network`,
    `memory`, `disk`, `kexec-load`, `launcher`) prints `ISO_CHAIN: failed stage=<stage>` then runs
-   `systemctl poweroff --force`. A malformed opt-in token (any value but `1`) keeps today's path.
+   `systemctl poweroff --force`. The opt-in is on when a token equals `iso_chain.failure_poweroff=1`
+exactly; `parse_arguments` accepts it once. With no exact `=1` token, today's path holds.
 4. A console with a line `ISO_CHAIN: failed stage=...` is refused by the install verifiers.
 5. QEMU pSeries/POWER9: opt-in media with a non-blank target disk ends in the `disk` marker and
    guest power-off without operator input; the experiment record states commands, build commit

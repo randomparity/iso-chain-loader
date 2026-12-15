@@ -25,21 +25,27 @@ tell that from a slow install (epic #169). Media built without an opt-in must no
   formed (value `1`). With it, `fail` prints the existing line, then
   `ISO_CHAIN: failed stage=<stage>` (the text before the colon), runs `cleanup`, and runs
   `systemctl poweroff --force`. If that returns, `fail` exits 1 and today's emergency target
-  applies. The unit files are unchanged.
+  applies. The unit files are unchanged. The opt-in is on when any token equals
+  `iso_chain.failure_poweroff=1` exactly; `parse_arguments` accepts that token once, so a repeat
+  or another value is a `configuration` failure, covered when a `=1` token exists.
 - **Marker form.** `ISO_CHAIN: failed stage=<stage>` is fixed and reusable by installer hooks.
 - **Covered:** every `fail` call: `configuration`, `adapter-match`, `network`, `memory`, `disk`,
   `kexec-load`, `launcher` (download, digest, media and kexec failures end as `launcher`).
   **Uncovered, still emergency or hung:** firmware, GRUB and kernel failures before the launcher;
-  a `set -eu` abort outside `fail`; a launcher killed by a signal; a malformed or repeated-with-
-  other-value opt-in argument; an installer that fails or hangs after `kexec` (#174, #175).
+  a `set -eu` abort outside `fail`; a launcher killed by a signal; a command line with no exact
+  `=1` token (for example `=0` or `=true`); an installer that fails or hangs after `kexec` (#174, #175).
 - **Verifier.** A console line `ISO_CHAIN: failed stage=...` anywhere is failure evidence.
 
 ## Consequences
 
-- Powered off without the ADR 0021 completion marker is a failed install for covered classes;
-  the marker is never written on a failure.
+- On keyed and operator media, a power-off without the ADR 0021 completion marker is a failed
+  install for covered classes; other unkeyed media (ADR 0025) have no marker, so only the console
+  line separates a failure there. The completion marker is never written on a failure.
+- The initramfs is prepared separately from the ISO. One prepared from an older launcher rejects
+  the unknown argument as a `configuration` failure and ends in the emergency shell, as today;
+  build the initramfs from the same commit.
 - `systemctl poweroff --force` skips unit shutdown, which is safe: the launcher mounts the media
-  read-only and writes only under `/run`.
+  read-only and writes only memory-backed initramfs files.
 - The argument adds 28 bytes to the 2,048-byte command line; the bound check still runs.
 - Native PowerVM behavior of the power-off is unproven (#6).
 
@@ -47,7 +53,8 @@ tell that from a slow install (epic #169). Media built without an opt-in must no
 
 - **A unit-level target chosen at run time.** verified: a unit file is baked into the initramfs
   and cannot read the digest-bound manifest (`assets/dracut/iso-chain-launch.service` at 532b96d
-  holds fixed text); a run-time choice needs the launcher to act anyway.
+  holds fixed text); `ConditionKernelCommandLine=` could gate a second unit on the argument, but
+  `OnFailure=` still starts `emergency.target` beside it and a unit cannot name the failed stage.
 - **Change `OnFailure=` to a power-off target for every build.** judgment: fit; it changes
   default media, which the epic forbids.
 - **Print the marker only, no power-off.** judgment: cost; the partition would still wait

@@ -27,10 +27,13 @@ Verification:
   `test_failure_poweroff_is_optional_digest_bound_and_exact`, `TargetRequestTests`
   `test_composes_failure_poweroff_for_v1_and_v2`; red `unknown field failure_poweroff`; green
   `python -m unittest tests.test_iso_chain.ManifestV4Tests tests.test_iso_chain.TargetRequestTests`.
-- Contract: kernel argument and bound. Mode: focused-test. `test_failure_poweroff_argument_and_bound`;
+- Contract: kernel argument and bound. Mode: focused-test.
+  `test_failure_poweroff_argument_and_bound`;
   red missing argument; green the same module run.
 - Contract: verifier. Mode: focused-test. `test_verifier_refuses_the_failure_marker` for a marker
-  before and inside the launcher window; red verifier passes; green the same module run.
+  before and inside the launcher window; red: a marker line alone before `ISO_CHAIN: configuration
+passed` passes; green the same module run
+  (a marker after it is already refused by the launcher-window `failed` rule and pins that).
 
 Steps:
 
@@ -53,9 +56,11 @@ Consumes the `iso_chain.failure_poweroff=1` argument; `parse_arguments` accepts 
 Verification:
 
 - Contract: end state per stage. Mode: focused-test. Harness cases for the seven stages with a
-  fake `systemctl` recording its arguments; red no marker; green `bash tests/test_iso_chain_launch.sh`.
+  fake `systemctl` recording its arguments; red no marker; green `bash
+tests/test_iso_chain_launch.sh`.
 - Contract: default and malformed token. Mode: focused-test. Default failures call no `systemctl`
-  and print no marker; tokens `=0`, `=`, `=true` do the same and `=1` repeated still marks.
+  and print no marker; tokens `=0`, `=`, `=true` do the same and `=1` repeated still marks and fails
+configuration.
 
 Steps:
 
@@ -64,15 +69,18 @@ Steps:
    (fault `disk-middle`), `kexec-load` (fault `load`) and `launcher` (fault `curl`).
 2. Confirm red.
 3. In the launcher set `failure_poweroff=` by scanning `$cmdline` once before `main`, accept
-   `iso_chain.failure_poweroff=1` in `parse_arguments` (reject a second only via the scan result
-   staying one value), and change `fail` to print, then when enabled print the marker, call
+   `iso_chain.failure_poweroff=1` once in `parse_arguments` (a repeat returns 1), and change `fail`
+to print, then when enabled print the marker, call
    `cleanup`, run `systemctl poweroff --force || :`, and `exit 1`.
 4. Confirm green; commit.
 
 ## Task 3: Docs, proof
 
 Files: `docs/guides/verification.md`, README, AGENTS.md, `.agents/skills/iso-chain/SKILL.md`,
-`docs/guides/target-bound-media.md`, `docs/experiments/2026-12-14-failure-end-state.md`.
+`docs/guides/target-bound-media.md`, `docs/experiments/2026-12-14-failure-end-state.md`,
+`.secrets.baseline` (refresh shifted line numbers).
 Verification: Mode: task-test-not-applicable: prose and an emulator run; `just check-markdown`
-resolves links. Steps: document the field, marker, covered and uncovered classes; run the QEMU arm
+resolves links. Steps: document the field, marker, covered and uncovered classes (the skill text is
+pinned by `AgentSkillTests`; the README support matrix and AGENTS.md bullet name the field); run the
+QEMU arm
 on media built from the recorded commit; record commands, results and limits.
