@@ -994,13 +994,14 @@ run_launcher "eth0" "" 206 "$opensuse_cmdline$host_args"
 grep -Fq ' hostname=node.example.test install=' "$RUN_CALLS" ||
     fail "openSUSE arguments omit the installed host name"
 label63=$(printf 'a%.0s' $(seq 63))
-label61=$(printf 'b%.0s' $(seq 61))
-longest="$label63.$label63.$label63.$label61"
-test "${#longest}" -eq 253 || fail "longest host name fixture is wrong"
+longest="$(printf 'a%.0s' $(seq 31)).$(printf 'b%.0s' $(seq 32))"
+test "${#longest}" -eq 64 || fail "longest host name fixture is wrong"
 run_launcher "eth0" "" 206 "$(command_line) iso_chain.hostname=$longest"
 grep -Fq ":$longest:iso0:none" "$RUN_CALLS" || fail "longest host name was refused"
+run_launcher "eth0" "" 206 "$(command_line) iso_chain.hostname=$label63"
+grep -Fq ":$label63:iso0:none" "$RUN_CALLS" || fail "63 character host name was refused"
 for invalid_host in '' A.example node_x node. .node node..x -node node- a.-b a.b-.c "${label63}a" \
-    "$longest.x" "$label63.$label63.$label63.${label61}bc" 'xn--é'; do
+    "${longest}c" "${longest}.x" "$(printf 'a%.0s' $(seq 32)).$(printf 'b%.0s' $(seq 32))" 'xn--é'; do
     assert_configuration_rejected "invalid host name '$invalid_host'" \
         "$(command_line) iso_chain.hostname=$invalid_host"
 done

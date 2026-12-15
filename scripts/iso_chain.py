@@ -100,9 +100,10 @@ OPTIONAL_ROOT_FIELDS = frozenset(
 )
 MAC = re.compile(r"^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$")
 DNS_LABEL = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
-# ADR 0036: the installed host name is a lower-case DNS name of at most 253 characters.
+# ADR 0036: the installed host name is a lower-case DNS name of at most 64 characters,
+# Linux's host name limit.
 HOSTNAME_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
-MAX_HOSTNAME_LENGTH = 253
+MAX_HOSTNAME_LENGTH = 64
 # The launcher's valid_path character set, so every manifest path that parses also boots.
 URI_PATH = re.compile(r"^/(?:[A-Za-z0-9._~-]+)(?:/[A-Za-z0-9._~-]+)*$")
 MAX_FTP_USERINFO_BYTES = 128
@@ -987,13 +988,13 @@ def _compose_target_v1(request: object, base: Path) -> bytes:
 
 
 def _hostname(value: object) -> str:
-    """Return a lower-case DNS name of at most 253 characters (ADR 0036)."""
+    """Return a lower-case DNS name of at most 64 characters (ADR 0036)."""
     if (
         type(value) is not str
         or not 1 <= len(value) <= MAX_HOSTNAME_LENGTH
         or not all(HOSTNAME_LABEL.fullmatch(label) for label in value.split("."))
     ):
-        _manifest_error("hostname", "must be a lower-case DNS name of at most 253 characters")
+        _manifest_error("hostname", "must be a lower-case DNS name of at most 64 characters")
     return value
 
 

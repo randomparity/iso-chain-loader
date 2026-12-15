@@ -116,9 +116,9 @@ valid_identifier() {
     case "$1" in *[!a-z0-9-]*) return 1 ;; esac
 }
 
-# ADR 0036: a lower-case DNS name of at most 253 characters, labels of 1 to 63 not edged by -.
+# ADR 0036: a lower-case DNS name of at most 64 characters, labels of 1 to 63 not edged by -.
 valid_hostname() {
-    [ "${#1}" -le 253 ] || return 1
+    [ "${#1}" -le 64 ] || return 1
     case "$1" in '' | *[!a-z0-9.-]* | .* | *. | *..*) return 1 ;; esac
     old_ifs=$IFS
     IFS=.

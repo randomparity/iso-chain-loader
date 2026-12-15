@@ -422,7 +422,10 @@ class TargetRequestTests(unittest.TestCase):
         self.assertEqual((manifest.hostname, manifest.lpar), (name, "sys-r1"))
         self.assertIsNone(self.compose_v2(self.v2())[0].hostname)
         opaque = "opaque-request-host"
+        too_long = "a" * 32 + "." + "b" * 32
         for request, compose in (
+            (target_request(hostname=too_long), self.compose),
+            (self.v2(hostname=too_long), self.compose_v2),
             (target_request(hostname=opaque.upper()), self.compose),
             (self.v2(hostname=opaque + "_"), self.compose_v2),
         ):
@@ -715,14 +718,9 @@ class ManifestV4Tests(unittest.TestCase):
         self.assertIsNone(plain.hostname)
         self.assertEqual(plain.host_name, "sys-r1")
         self.assertNotIn(b"hostname", plain_canonical)
-        name = "node-1." + ".".join(["a" * 63] * 3)
-        for value in (
-            "node",
-            "node.example.test",
-            "0.1-a.b",
-            name,
-            ("a" * 62 + ".") * 3 + "a" * 63,
-        ):
+        longest = "a" * 31 + "." + "b" * 32
+        self.assertEqual(len(longest), iso_chain.MAX_HOSTNAME_LENGTH)
+        for value in ("node", "node.example.test", "0.1-a.b", "a" * 63, longest):
             with self.subTest(value=value):
                 manifest, canonical, digest = self.load(manifest_data(hostname=value))
                 self.assertEqual((manifest.hostname, manifest.host_name), (value, value))
@@ -730,7 +728,6 @@ class ManifestV4Tests(unittest.TestCase):
                 self.assertNotEqual(digest, plain_digest)
                 rebuilt = iso_chain._canonical_bytes(iso_chain._manifest_data(manifest))
                 self.assertEqual(rebuilt, canonical)
-        self.assertEqual(len(("a" * 62 + ".") * 3 + "a" * 63), 252)
         opaque = "opaque-host"
         invalid = [
             "",
@@ -749,9 +746,10 @@ class ManifestV4Tests(unittest.TestCase):
             opaque + ".\u043a",
             opaque + " x",
             "a" * 64,
+            "a" * 32 + "." + "b" * 32,
+            "a" * 31 + "." + "b" * 33,
             "a" * 63 + "." + "b" * 64,
             ".".join(["a" * 63] * 4),
-            (("a" * 62 + ".") * 4)[:-1] + "bcd",
         ]
         for value in invalid:
             with (
@@ -911,11 +909,11 @@ class ManifestV4Tests(unittest.TestCase):
         )
 
     def test_a_long_hostname_overflows_the_kernel_argument_bound(self):
-        name = ".".join(["a" * 63] * 3 + ["b" * 61])
-        self.assertEqual(len(name), 253)
+        name = "a" * 31 + "." + "b" * 32
+        self.assertEqual(len(name), iso_chain.MAX_HOSTNAME_LENGTH)
         manifest, _, digest = self.load(manifest_data())
         used = len(" ".join(iso_chain._kernel_arguments(manifest, digest, "fedora")).encode()) + 1
-        source = "http://10.0.2.2:8000/" + "p" * (iso_chain.MAX_COMMAND_LINE_BYTES - used - 100)
+        source = "http://10.0.2.2:8000/" + "p" * (iso_chain.MAX_COMMAND_LINE_BYTES - used - 50)
         manifest, _, digest = self.load(manifest_data(source=source), "fits.json")
         iso_chain._kernel_arguments(manifest, digest, "fedora")
         manifest, _, digest = self.load(manifest_data(source=source, hostname=name), "long.json")
