@@ -2945,6 +2945,8 @@ SUDOERS_DROP_IN = (
 
 
 EXPECTED_FAILURE_HOOK = (
+    "# ADR 0039: text mode asks instead of failing, so the error hook never runs there.\n"
+    "cmdline\n"
     "%onerror --interpreter=/bin/sh\n"
     "# ADR 0039: the installer failed; print ADR 0038's marker and power off.\n"
     'printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console\n'

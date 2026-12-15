@@ -197,6 +197,8 @@ OPERATOR_KICKSTART_MARKER = (
 FAILURE_KICKSTART_MARKER = 'printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console'
 FAILURE_KICKSTART_POWEROFF = "systemctl poweroff --force"
 FAILURE_KICKSTART_HOOK = (
+    "# ADR 0039: text mode asks instead of failing, so the error hook never runs there.\n"
+    "cmdline\n"
     "%onerror --interpreter=/bin/sh\n"
     "# ADR 0039: the installer failed; print ADR 0038's marker and power off.\n"
     f"{FAILURE_KICKSTART_MARKER}\n{FAILURE_KICKSTART_POWEROFF}\n"
