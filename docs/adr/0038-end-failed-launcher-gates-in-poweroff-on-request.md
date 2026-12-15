@@ -44,8 +44,9 @@ tell that from a slow install (epic #169). Media built without an opt-in must no
 - The initramfs is prepared separately from the ISO. One prepared from an older launcher rejects
   the unknown argument as a `configuration` failure and ends in the emergency shell, as today;
   build the initramfs from the same commit.
-- `systemctl poweroff --force` skips unit shutdown, which is safe: the launcher mounts the media
-  read-only and writes only memory-backed initramfs files.
+- `systemctl poweroff --force` is safe here: the launcher mounts the media read-only and writes
+  only memory-backed initramfs files, and the QEMU runs showed `systemd-shutdown` unmounting and
+  powering off within a second of the marker.
 - The argument adds 29 bytes with its separator to the 2,048-byte command line; the bound check
   still runs.
 - Native PowerVM behavior of the power-off is unproven (#6).

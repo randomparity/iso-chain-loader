@@ -41,7 +41,12 @@ also carry `login_admin: true`, only with those two fields and never `false`, wh
 login user one passwordless sudoers rule on Rocky, RHEL and Ubuntu media while root stays locked;
 every holder of a listed key is then root on that guest. The digest binds it, the shared block
 cannot carry it, and operator-file media refuses it
-([ADR 0037](../adr/0037-grant-the-login-user-passwordless-sudo-on-request.md)). The Rocky, RHEL
+([ADR 0037](../adr/0037-grant-the-login-user-passwordless-sudo-on-request.md)). The request may
+also carry `failure_poweroff: true`, never `false`, in any media including operator-file media:
+a failed launcher gate then prints `ISO_CHAIN: failed stage=<stage>` and powers the guest off
+instead of waiting in the emergency shell. The digest binds it, the shared block cannot carry it,
+and without it behavior and digests are unchanged
+([ADR 0038](../adr/0038-end-failed-launcher-gates-in-poweroff-on-request.md)). The Rocky, RHEL
 and Ubuntu profiles apply them, as their unattended installs
 ([Rocky](rocky.md#unattended-installation), [RHEL](rhel.md#unattended-installation),
 [Ubuntu](ubuntu.md#unattended-installation)) describe, so `build` and
