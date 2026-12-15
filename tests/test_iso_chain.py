@@ -1697,6 +1697,12 @@ class ManifestV4Tests(unittest.TestCase):
             "'%onerror' --log=/tmp/x\n",
             "\\\n%onerror\n",
             "reboot\n%pre\ncat <<EOF\n%onerror\nEOF\n%end\n",
+            "%'onerror'\n",
+            '%on"err"or\n',
+            "\\%onerror\n",
+            "%onerror#comment\n",
+            "# comment \\\n%onerror\n",
+            "reboot \\\n%onerror\n",
         )
         near_miss = (
             "# %onerror\n",
@@ -1705,7 +1711,8 @@ class ManifestV4Tests(unittest.TestCase):
             "%OnError\n",
             "%on error\n",
             "echo %onerror\n",
-            "reboot \\\n%onerror\n",
+            "reboot # %onerror\n",
+            '%"onerror\n',
             "%pre\n  # %onerror\n%end\n",
         )
         for text in declared:
@@ -1725,7 +1732,15 @@ class ManifestV4Tests(unittest.TestCase):
                 self.assertEqual(manifest.profile("rocky").operator_text, text)
 
     def test_failure_poweroff_refuses_kickstart_inclusion_it_cannot_inspect(self):
-        for text in ("%include /tmp/x.ks\n", "  %ksappend http://x/y\n", '"%include" /tmp/x\n'):
+        for text in (
+            "%include /tmp/x.ks\n",
+            "  %ksappend http://x/y\n",
+            '"%include" /tmp/x\n',
+            '%inc"lude" /tmp/x\n',
+            "%include#comment /tmp/x\n",
+            "%ksappendX http://x/y\n",
+            "reboot \\\n%include /tmp/x\n",
+        ):
             with self.subTest(text=text):
                 with self.assertRaisesRegex(
                     iso_chain.ValidationError, "must not use %include or %ksappend"
@@ -2949,13 +2964,13 @@ EXPECTED_FAILURE_HOOK = (
     "cmdline\n"
     "%onerror --interpreter=/bin/sh\n"
     "# ADR 0039: the installer failed; print ADR 0038's marker and power off.\n"
-    'printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console\n'
+    'printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console || :\n'
     "systemctl poweroff --force; echo o >/proc/sysrq-trigger\n"
     "%end\n"
 )
 EXPECTED_GUARD_TRAP = (
     'trap \'status=$?; [ "$status" -eq 0 ] || '
-    '{ printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console; '
+    '{ printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console || :; '
     "systemctl poweroff --force; echo o >/proc/sysrq-trigger; }' EXIT\n"
 )
 

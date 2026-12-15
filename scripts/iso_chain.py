@@ -194,7 +194,7 @@ OPERATOR_KICKSTART_MARKER = (
 # ADR 0039: the fixed hook that ends a failed Anaconda run in ADR 0038's marker and a power-off.
 # Anaconda runs %onerror in the installer environment, whose script output goes to a log, so the
 # marker goes to the console directly; the leading newline keeps it on a line of its own.
-FAILURE_KICKSTART_MARKER = 'printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console'
+FAILURE_KICKSTART_MARKER = 'printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console || :'
 # systemctl ignores a power-off inside the %post chroot, so the kernel's sysrq power-off follows it.
 FAILURE_KICKSTART_POWEROFF = "systemctl poweroff --force; echo o >/proc/sysrq-trigger"
 FAILURE_KICKSTART_HOOK = (
@@ -213,13 +213,6 @@ FAILURE_KICKSTART_TRAP = (
     f"{FAILURE_KICKSTART_POWEROFF}; }}' EXIT\n"
 )
 GUARD_START = "set -eu\nzero="
-# ADR 0039: a section header or inclusion line, read as pykickstart reads it: the first token of a
-# line after joining continuations, optionally quoted. A line inside a script body that looks like
-# one is refused too, because refusing is cheaper than parsing the shell.
-KICKSTART_HOOK_HEADER = re.compile(r"^[ \t]*[\"']*%onerror[\"']*(?:[ \t]|$)", re.MULTILINE)
-KICKSTART_INCLUSION = re.compile(
-    r"^[ \t]*[\"']*%(?:include|ksappend)[\"']*(?:[ \t]|$)", re.MULTILINE
-)
 
 
 class ValidationError(ValueError):
@@ -1092,6 +1085,18 @@ def _failure_poweroff(root: dict[str, object]) -> bool:
     return True
 
 
+def _kickstart_first_word(line: str) -> str:
+    """Return the first word of a line as pykickstart reads a section or inclusion line."""
+    stripped = line.strip()
+    if stripped.startswith("%ksappend"):  # pykickstart's preprocessor matches the prefix
+        return "%ksappend"
+    try:
+        words = shlex.split(stripped, comments=True)
+    except ValueError:  # an unbalanced quote is a Kickstart syntax error before any hook runs
+        return ""
+    return words[0] if words else ""
+
+
 def _refuse_operator_failure_hook(profiles: tuple[tuple[str, InstallerProfile], ...]) -> None:
     """Refuse an operator Kickstart that would shadow or hide ADR 0039's hook, without echoing it."""
     for name, profile in profiles:
@@ -1099,13 +1104,15 @@ def _refuse_operator_failure_hook(profiles: tuple[tuple[str, InstallerProfile], 
             "operator_kickstart"
         ):
             continue
-        text = profile.operator_text.replace("\\\n", "")
+        # A line inside a script body that looks like a header is refused too: refusing costs less
+        # than parsing the shell.
+        words = {_kickstart_first_word(line) for line in profile.operator_text.split("\n")}
         field = f"profiles.{name}.operator_kickstart"
-        if KICKSTART_HOOK_HEADER.search(text) is not None:
+        if "%onerror" in words:
             _manifest_error(
                 field, "must not declare %onerror when failure_poweroff is set (ADR 0039)"
             )
-        if KICKSTART_INCLUSION.search(text) is not None:
+        if words & {"%include", "%ksappend"}:
             _manifest_error(
                 field,
                 "must not use %include or %ksappend when failure_poweroff is set (ADR 0039)",
