@@ -30,7 +30,9 @@ Steps:
 
 1. Write the tests: `true` loads with `login_admin` in canonical bytes and a changed digest; absent
    leaves bytes unchanged; `false`, `1`, `"true"`, a missing `login_user`, operator configuration
-   and a block carrying it fail with `login_admin` named and no value echoed.
+   and a Fedora profile (through `validate-config`) fail with `login_admin` named and no value
+   echoed; a block carrying it fails as an unknown `block` field. Assert
+   `_canonical_bytes(_manifest_data(m)) == canonical` and unchanged default `_kernel_arguments`.
 2. Confirm red.
 3. Add `login_admin` to `OPTIONAL_ROOT_FIELDS` and `_manifest_error`'s safe fields; add
    `login_admin: bool = False` to `Manifest`; in `load_manifest_bytes` require
@@ -58,9 +60,9 @@ Steps:
    RHEL add exactly the drop-in lines inside the one generated `%post`, keep `rootpw --lock` and one
    `user --name=<user>` line; Ubuntu's user gains only `sudo`.
 2. Confirm red.
-3. In `_kickstart` append, before the `%end` of the generated `%post`, lines writing the drop-in
-   through a quoted heredoc, `chmod 0440`, `restorecon` and `visudo -cf`; in `_ubuntu_user_data` add
-   `"sudo": "ALL=(ALL) NOPASSWD:ALL"` to the user when set.
+3. In `_kickstart` append, before the `%end` of the generated `%post` and so before ADR 0021's
+   marker, lines writing the drop-in through a quoted heredoc, `chmod 0440`, `restorecon` and
+   `visudo -cf`; in `_ubuntu_user_data` add `"sudo": "ALL=(ALL) NOPASSWD:ALL"` to the user when set.
 4. Confirm green; commit.
 
 ## Task 3: Docs and proof
@@ -77,4 +79,6 @@ Verification:
 Steps: update the AGENTS.md privilege bullet, guides and skill; add ADR 0023's amended banner; build
 Rocky and Ubuntu opt-in media from a clean commit, run `install-*` and `verify-*-install-evidence`,
 boot the installed disk and run `sudo -n id -u` over SSH, inspect root's lock; write the record;
-run `just check` and `just check-tests`.
+update the stale text in `docs/guides/rocky.md`, `ubuntu.md`, `presets.md`, `target-bound-media.md`,
+the CLI help near `iso_chain.py` lines 4932 and 4949 and ADR 0031's no-grant sentence; run
+`just check` and `just check-tests`, which cover `AgentSkillTests` and `CLIHelpTests`.
