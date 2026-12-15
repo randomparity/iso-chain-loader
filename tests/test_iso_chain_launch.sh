@@ -53,6 +53,10 @@ printf 'kexec %s\n' "$*" >> "$ISO_CHAIN_CALLS"
 case "${ISO_CHAIN_FAULT:-}:$1" in load:-l|execute:-e|unload:-u) exit 9 ;; esac
 exit 0
 EOF
+    cat >"$workspace/bin/systemctl" <<'EOF'
+#!/usr/bin/env bash
+printf 'systemctl %s\n' "$*" >> "$ISO_CHAIN_CALLS"
+EOF
     cat >"$workspace/bin/sync" <<'EOF'
 #!/usr/bin/env bash
 printf 'sync\n' >> "$ISO_CHAIN_CALLS"
@@ -125,7 +129,7 @@ done
 [ -n "$found" ] || exit 2
 EOF
     chmod +x "$workspace/bin/ip" "$workspace/bin/curl" "$workspace/bin/kexec" \
-        "$workspace/bin/sync" "$workspace/bin/stat" "$workspace/bin/sha256sum" \
+        "$workspace/bin/sync" "$workspace/bin/systemctl" "$workspace/bin/stat" "$workspace/bin/sha256sum" \
         "$workspace/bin/udevadm" "$workspace/bin/mount" "$workspace/bin/umount" \
         "$workspace/bin/blkid"
 }
@@ -1008,5 +1012,59 @@ done
 assert_configuration_rejected "repeated host name" "$(command_line)$host_args$host_args"
 assert_configuration_rejected "empty then valid host name" \
     "$(command_line) iso_chain.hostname=$host_args"
+
+poweroff_arg=' iso_chain.failure_poweroff=1'
+assert_failure_end_state() {
+    local stage=$1
+    grep -qx "$stage: failed" "$RUN_OUTPUT" || fail "$stage missed its fixed failure line"
+    grep -qx "ISO_CHAIN: failed stage=$stage" "$RUN_OUTPUT" || fail "$stage missed the marker"
+    test "$(grep -c '^ISO_CHAIN: failed stage=' "$RUN_OUTPUT")" -eq 1 || fail "$stage marked twice"
+    test "$(grep -c '^systemctl ' "$RUN_CALLS")" -eq 1 || fail "$stage did not power off once"
+    grep -qx 'systemctl poweroff --force' "$RUN_CALLS" || fail "$stage powered off wrongly"
+}
+assert_default_failure_unchanged() {
+    local stage=$1
+    grep -qx "$stage: failed" "$RUN_OUTPUT" || fail "$stage lost its fixed failure line"
+    ! grep -q 'ISO_CHAIN: failed' "$RUN_OUTPUT" || fail "$stage printed a marker without opt-in"
+    ! grep -qs '^systemctl' "$RUN_CALLS" || fail "$stage powered off without opt-in"
+}
+failing_runs='configuration:iso_chain.bogus=1
+adapter-match:
+network:ip
+memory:memory
+disk:disk-head
+kexec-load:load
+launcher:curl'
+while IFS=: read -r stage fault; do
+    for opted in yes no; do
+        adapters=eth0
+        cmdline=$(command_line)
+        [ "$opted" = no ] || cmdline=$cmdline$poweroff_arg
+        run_fault=$fault
+        case "$stage" in
+        configuration) cmdline="$cmdline $fault"; run_fault= ;;
+        adapter-match) adapters="" ;;
+        esac
+        run_launcher "$adapters" "$run_fault" 206 "$cmdline"
+        test "$RUN_STATUS" -ne 0 || fail "$stage unexpectedly succeeded"
+        if [ "$opted" = yes ]; then
+            assert_failure_end_state "$stage"
+        else
+            assert_default_failure_unchanged "$stage"
+        fi
+    done
+done <<<"$failing_runs"
+
+for token in ' iso_chain.failure_poweroff=0' ' iso_chain.failure_poweroff=' \
+    ' iso_chain.failure_poweroff=true'; do
+    run_launcher "eth0" "" 206 "$(command_line)$token"
+    assert_default_failure_unchanged configuration
+done
+run_launcher "eth0" "" 206 "$(command_line)$poweroff_arg$poweroff_arg"
+assert_failure_end_state configuration
+run_launcher "eth0" "" 206 "$(command_line)$poweroff_arg"
+test "$(grep -n -x -e 'kexec-exec: started' -e 'ISO_CHAIN: failed stage=launcher' "$RUN_OUTPUT" |
+    cut -d: -f2- | tr '\n' ' ')" = 'kexec-exec: started ISO_CHAIN: failed stage=launcher ' ||
+    fail "the marker did not follow the last passed gate"
 
 printf 'launcher shell tests: passed\n'

@@ -465,6 +465,33 @@ class TargetRequestTests(unittest.TestCase):
         with self.assertRaisesRegex(iso_chain.ValidationError, "block"):
             self.compose_v2(self.v2(), shared)
 
+    def test_composes_failure_poweroff_for_v1_and_v2(self):
+        plain, plain_canonical, plain_digest = self.compose(target_request())
+        self.assertFalse(plain.failure_poweroff)
+        self.assertNotIn(b"failure_poweroff", plain_canonical)
+        manifest, canonical, digest = self.compose(target_request(failure_poweroff=True))
+        self.assertTrue(manifest.failure_poweroff)
+        self.assertIn(b'"failure_poweroff":true', canonical)
+        self.assertNotEqual(digest, plain_digest)
+        self.assertTrue(self.compose_v2(self.v2(failure_poweroff=True))[0].failure_poweroff)
+        self.assertFalse(self.compose_v2(self.v2())[0].failure_poweroff)
+        opaque = "opaque-request-poweroff"
+        for request, compose in (
+            (target_request(failure_poweroff=False), self.compose),
+            (target_request(failure_poweroff=opaque), self.compose),
+            (self.v2(failure_poweroff=1), self.compose_v2),
+            (self.v2(failure_poweroff="true"), self.compose_v2),
+        ):
+            with (
+                self.subTest(request=request),
+                self.assertRaisesRegex(iso_chain.ValidationError, "failure_poweroff") as caught,
+            ):
+                compose(request)
+            self.assertNotIn(opaque, str(caught.exception))
+        shared = {"format": "iso-chain-block-v1", "failure_poweroff": True}
+        with self.assertRaisesRegex(iso_chain.ValidationError, "block"):
+            self.compose_v2(self.v2(), shared)
+
     def test_composes_login_values(self):
         manifest, canonical, _ = self.compose(
             target_request(ssh_authorized_keys=[KEY], login_user="core")
@@ -813,6 +840,29 @@ class ManifestV4Tests(unittest.TestCase):
         with self.assertRaisesRegex(iso_chain.ValidationError, "login_admin: requires login_user"):
             self.load(manifest_data(login_admin=True))
 
+    def test_failure_poweroff_is_optional_digest_bound_and_exact(self):
+        plain, plain_canonical, plain_digest = self.load(manifest_data())
+        self.assertFalse(plain.failure_poweroff)
+        self.assertNotIn(b"failure_poweroff", plain_canonical)
+        manifest, canonical, digest = self.load(manifest_data(failure_poweroff=True))
+        self.assertTrue(manifest.failure_poweroff)
+        self.assertIn(b'"failure_poweroff":true', canonical)
+        self.assertNotEqual(digest, plain_digest)
+        self.assertEqual(iso_chain._canonical_bytes(iso_chain._manifest_data(manifest)), canonical)
+        opaque = "opaque-poweroff"
+        for value in (False, 0, 1, None, "true", opaque, [True]):
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(iso_chain.ValidationError, "failure_poweroff") as caught,
+            ):
+                self.load(manifest_data(failure_poweroff=value))
+            self.assertNotIn(opaque, str(caught.exception))
+        with self.assertRaisesRegex(iso_chain.ValidationError, "duplicate"):
+            iso_chain.load_manifest_bytes(
+                json.dumps(manifest_data()).encode()[:-1] + b',"failure_poweroff":true,'
+                b'"failure_poweroff":true}'
+            )
+
     def test_login_values_are_optional_bounded_and_not_echoed(self):
         keyless, plain, plain_digest = self.load(manifest_data())
         self.assertNotIn(b"login_user", plain)
@@ -959,6 +1009,39 @@ class ManifestV4Tests(unittest.TestCase):
         entries = lambda config: [line for line in config.splitlines() if "menuentry" in line]
         self.assertEqual(
             entries(iso_chain._grub_config(named, named_digest)),
+            entries(iso_chain._grub_config(plain, plain_digest)),
+        )
+
+    def test_failure_poweroff_argument_is_added_only_when_set_and_bounded(self):
+        plain, _, plain_digest = self.load(manifest_data())
+        armed, _, armed_digest = self.load(manifest_data(failure_poweroff=True), "armed.json")
+        before = iso_chain._kernel_arguments(plain, plain_digest, "fedora")
+        after = iso_chain._kernel_arguments(armed, armed_digest, "fedora")
+        self.assertNotIn("iso_chain.failure_poweroff=1", before)
+        self.assertEqual(after.index("iso_chain.failure_poweroff=1"), 1)
+        self.assertEqual(
+            [argument for argument in after if argument != "iso_chain.failure_poweroff=1"],
+            [argument.replace(plain_digest, armed_digest) for argument in before],
+        )
+        prefix = "http://10.0.2.2:8000/p"
+        base, _, digest = self.load(
+            manifest_data(source=prefix, failure_poweroff=True), "base.json"
+        )
+        room = iso_chain.MAX_COMMAND_LINE_BYTES - (
+            len(" ".join(iso_chain._kernel_arguments(base, digest, "fedora")).encode()) + 1
+        )
+        fits, _, digest = self.load(
+            manifest_data(source=prefix + "p" * room, failure_poweroff=True), "fit.json"
+        )
+        iso_chain._kernel_arguments(fits, digest, "fedora")
+        over, _, digest = self.load(
+            manifest_data(source=prefix + "p" * (room + 1), failure_poweroff=True), "over.json"
+        )
+        with self.assertRaisesRegex(iso_chain.ValidationError, "kernel command line exceeds"):
+            iso_chain._kernel_arguments(over, digest, "fedora")
+        entries = lambda config: [line for line in config.splitlines() if "menuentry" in line]
+        self.assertEqual(
+            entries(iso_chain._grub_config(armed, armed_digest)),
             entries(iso_chain._grub_config(plain, plain_digest)),
         )
 
@@ -4698,6 +4781,23 @@ class EvidenceTests(unittest.TestCase):
             self.verify(missing.replace("profile: passed", "disk: passed\nprofile: passed"))
         with self.assertRaisesRegex(iso_chain.ValidationError, "failure evidence"):
             self.verify(self.content().replace("disk: passed", "disk: failed"))
+
+    def test_rejects_the_failure_marker_even_outside_the_launcher_window(self):
+        good = self.content()
+        marker = "ISO_CHAIN: failed stage=disk"
+        for bad in (
+            marker + "\n" + good,
+            good.replace(
+                "ISO_CHAIN: configuration passed", marker + "\nISO_CHAIN: configuration passed"
+            ),
+            good.replace("disk: passed", marker),
+            good + "\n[  OK  ] " + marker,
+        ):
+            with (
+                self.subTest(bad=bad[:60]),
+                self.assertRaisesRegex(iso_chain.ValidationError, "failure evidence"),
+            ):
+                self.verify(bad)
 
     def test_rejects_missing_or_failed_media_marker(self):
         with self.assertRaises(iso_chain.ValidationError):

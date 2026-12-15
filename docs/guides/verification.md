@@ -203,6 +203,34 @@ under QEMU pSeries/POWER9; native PowerVM remains #72. Follow the
 the [Rocky](rocky.md#unattended-installation) and [Ubuntu](ubuntu.md#unattended-installation)
 guides.
 
+## Failure end state
+
+Media whose manifest sets `failure_poweroff: true`
+([ADR 0038](../adr/0038-end-failed-launcher-gates-in-poweroff-on-request.md)) ends a failed launcher
+gate in one console line, `ISO_CHAIN: failed stage=<stage>`, and a guest power-off. Without the
+setting a failed gate prints its own `<stage>: failed` line and waits in the emergency shell.
+
+| Covered stage | Failure |
+| --- | --- |
+| `configuration` | The kernel arguments do not validate; covered when the exact opt-in token is present |
+| `adapter-match` | No or several adapters carry the manifest MAC |
+| `network` | Static IPv4 or resolver setup failed |
+| `memory` | The profile's memory or run-space checks failed |
+| `disk` | The controller, disk count or blank-disk guard failed |
+| `kexec-load` | Loading the installer kernel failed |
+| `launcher` | Media, download, digest or `kexec` execution failed |
+
+The marker follows the stage's own failure line, once. On keyed and operator media, a guest powered
+off without the [completion marker](../adr/0021-require-a-completion-marker-on-keyed-media.md) after
+this line is a failed install for these stages; other unkeyed media have only the console line.
+
+Not covered, and unchanged: firmware, GRUB or kernel failures before the launcher; a launcher
+aborted outside `fail` (a shell error or a signal); a command line with no exact
+`iso_chain.failure_poweroff=1` token; and any failure or hang after `kexec` hands off to the
+installer (installer hooks are separate work). Every install verifier refuses a console carrying
+the marker line. The [QEMU record](../experiments/2026-12-14-failure-end-state.md) shows three
+stages end in power-off on pSeries/POWER9; native PowerVM is unproven.
+
 ## JSON reports for validation and verification
 
 Add `--json` after `validate-config` or any of `verify-log`, `verify-launcher-log`, `verify-pcap`,

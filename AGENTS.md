@@ -73,6 +73,11 @@ HMC/VIOS orchestration belongs to #6; firmware security and native PowerVM proof
   replaces `lpar` as the installed host name; `lpar` keeps identifying the partition, absent leaves
   digests unchanged, and operator media refuses it
   ([ADR 0036](docs/adr/0036-accept-an-installed-host-name-separate-from-the-partition-name.md)).
+- Manifest and target `failure_poweroff` is optional, only `true`, digest bound, and valid with any
+  media including operator mode; with it a launcher `fail` prints `ISO_CHAIN: failed stage=<stage>`
+  and powers off. No install verifier passes that marker, and failures outside `fail` stay uncovered
+  ([ADR 0038](docs/adr/0038-end-failed-launcher-gates-in-poweroff-on-request.md),
+  [QEMU proof](docs/experiments/2026-12-14-failure-end-state.md)).
 - Keep manifests, media, source trees, logs, access logs, disk hashes and packet captures private:
   `umask 077`, fresh paths per run, never commit them. Errors must not echo private/untrusted data.
 - Claim success only from canonical evidence records binding console, access-log, capture and
