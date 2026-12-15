@@ -63,8 +63,9 @@ HMC/VIOS orchestration belongs to #6; firmware security and native PowerVM proof
   govern the manifest's login values and derived answers only. Operator mode (`operator_kickstart`
   for Fedora, Rocky and RHEL; `operator_user_data` for Ubuntu; openSUSE has none) stages the
   operator's file, refuses login values and `install`, and leaves accounts, privileges, installed
-  boot, login and network to that file. Composition adds only the fixed blank-disk guard and
-  completion marker. The Fedora, Rocky and Ubuntu install commands and verifiers accept operator
+  boot, login and network to that file. Composition adds the fixed blank-disk guard and
+  completion marker and, only with `failure_poweroff`, the fixed failure block
+  ([ADR 0039](docs/adr/0039-end-failed-kickstart-installs-in-poweroff-on-request.md)). The Fedora, Rocky and Ubuntu install commands and verifiers accept operator
   media and record `boot_stop: installed-disk-handoff` instead of a login prompt; RHEL waits for
   #97
   ([ADR 0034](docs/adr/0034-carry-operator-installer-configuration-in-the-manifest.md),
@@ -77,7 +78,14 @@ HMC/VIOS orchestration belongs to #6; firmware security and native PowerVM proof
   media including operator mode; with it a launcher `fail` prints `ISO_CHAIN: failed stage=<stage>`
   and powers off. No install verifier passes that marker, and failures outside `fail` stay uncovered
   ([ADR 0038](docs/adr/0038-end-failed-launcher-gates-in-poweroff-on-request.md),
-  [QEMU proof](docs/experiments/2026-12-14-failure-end-state.md)).
+  [QEMU proof](docs/experiments/2026-12-14-failure-end-state.md)). After `kexec`, derived Rocky and
+  RHEL and operator Kickstart (Fedora, Rocky, RHEL) with it also select `cmdline` and carry a fixed
+  `%onerror` marker and power-off, and the blank-disk guard ends in the same marker; the build
+  refuses an operator Kickstart line that starts `%onerror`, `%include` or `%ksappend`. Fedora's
+  two fixed fixtures, Kickstart syntax errors and operator `%pre --erroronfail` and
+  `%post --erroronfail` failures stay uncovered
+  ([ADR 0039](docs/adr/0039-end-failed-kickstart-installs-in-poweroff-on-request.md),
+  [QEMU proof](docs/experiments/2026-12-14-kickstart-failure-hook.md)).
 - Keep manifests, media, source trees, logs, access logs, disk hashes and packet captures private:
   `umask 077`, fresh paths per run, never commit them. Errors must not echo private/untrusted data.
 - Claim success only from canonical evidence records binding console, access-log, capture and

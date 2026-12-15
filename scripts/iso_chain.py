@@ -191,6 +191,28 @@ OPERATOR_KICKSTART_MARKER = (
     "grub2-editenv /boot/grub2/grubenv set iso_chain_installed=1\n"
     "%end\n"
 )
+# ADR 0039: the fixed hook that ends a failed Anaconda run in ADR 0038's marker and a power-off.
+# Anaconda runs %onerror in the installer environment, whose script output goes to a log, so the
+# marker goes to the console directly; the leading newline keeps it on a line of its own.
+FAILURE_KICKSTART_MARKER = 'printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console || :'
+# systemctl ignores a power-off inside the %post chroot, so the kernel's sysrq power-off follows it.
+FAILURE_KICKSTART_POWEROFF = "systemctl poweroff --force || :; echo o >/proc/sysrq-trigger"
+FAILURE_KICKSTART_HOOK = (
+    "# ADR 0039: text mode asks instead of failing, so the error hook never runs there.\n"
+    "cmdline\n"
+    "%onerror --interpreter=/bin/sh\n"
+    "# ADR 0039: the installer failed; print ADR 0038's marker and power off.\n"
+    f"{FAILURE_KICKSTART_MARKER}\n{FAILURE_KICKSTART_POWEROFF}\n"
+    "%end\n"
+)
+# Anaconda does not run %onerror when a %pre or %post script fails: it waits for a keypress or
+# crashes first. Each tool-owned script (the blank-disk guard of ADR 0018, the derived %post, the
+# completion marker of ADR 0021) ends in the same marker and power-off through an EXIT trap.
+FAILURE_KICKSTART_TRAP = (
+    f'trap \'status=$?; [ "$status" -eq 0 ] || {{ {FAILURE_KICKSTART_MARKER}; '
+    f"{FAILURE_KICKSTART_POWEROFF}; }}' EXIT\n"
+)
+GUARD_START = "set -eu\nzero="
 
 
 class ValidationError(ValueError):
@@ -1063,6 +1085,40 @@ def _failure_poweroff(root: dict[str, object]) -> bool:
     return True
 
 
+def _kickstart_first_word(line: str) -> str:
+    """Return the first word of a line as pykickstart reads a section or inclusion line."""
+    stripped = line.strip()
+    if stripped.startswith("%ksappend"):  # pykickstart's preprocessor matches the prefix
+        return "%ksappend"
+    try:
+        words = shlex.split(stripped, comments=True)
+    except ValueError:  # an unbalanced quote is a Kickstart syntax error before any hook runs
+        return ""
+    return words[0] if words else ""
+
+
+def _refuse_operator_failure_hook(profiles: tuple[tuple[str, InstallerProfile], ...]) -> None:
+    """Refuse an operator Kickstart that would shadow or hide ADR 0039's hook, without echoing it."""
+    for name, profile in profiles:
+        if profile.operator_text is None or OPERATOR_FIELDS[profile.distribution] != (
+            "operator_kickstart"
+        ):
+            continue
+        # A line inside a script body that looks like a header is refused too: refusing costs less
+        # than parsing the shell.
+        words = {_kickstart_first_word(line) for line in profile.operator_text.split("\n")}
+        field = f"profiles.{name}.operator_kickstart"
+        if "%onerror" in words:
+            _manifest_error(
+                field, "must not declare %onerror when failure_poweroff is set (ADR 0039)"
+            )
+        if words & {"%include", "%ksappend"}:
+            _manifest_error(
+                field,
+                "must not use %include or %ksappend when failure_poweroff is set (ADR 0039)",
+            )
+
+
 def _canonical_bytes(data: object) -> bytes:
     return (
         json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -1223,6 +1279,8 @@ def load_manifest_bytes(encoded: bytes) -> tuple[Manifest, bytes, str]:
     keys, user = _login(root)
     login_admin = _login_admin(root, user)
     failure_poweroff = _failure_poweroff(root)
+    if failure_poweroff:
+        _refuse_operator_failure_hook(profiles)
     network = _validate_network(root["network"])
     for name, profile in profiles:
         # casper's ip= carries one gateway and at most two DNS servers (ADR 0012).
@@ -1407,9 +1465,16 @@ def _kickstart(manifest: Manifest, distribution: str) -> bytes:
         packages = "\n".join(("@^minimal-environment", *install.packages)) + "\n"
         content = content.replace(b"@^minimal-environment\n", packages.encode())
     rendered = "\n".join(lines).encode() + content
+    if manifest.failure_poweroff:
+        rendered = _arm_scripts(rendered.decode()).encode() + FAILURE_KICKSTART_HOOK.encode()
     if len(rendered) > MAX_KICKSTART_BYTES:
         raise ValidationError("rendered Kickstart exceeds 1 MiB")
     return rendered
+
+
+def _arm_scripts(text: str) -> str:
+    """Add ADR 0039's EXIT trap to every tool-owned script in text, each of which sets -eu first."""
+    return text.replace("set -eu\n", "set -eu\n" + FAILURE_KICKSTART_TRAP)
 
 
 def _profile_kickstart(manifest: Manifest, name: str) -> tuple[Artifact, bytes | None] | None:
@@ -1423,7 +1488,9 @@ def _profile_kickstart(manifest: Manifest, name: str) -> tuple[Artifact, bytes |
             or profile.distribution not in OPERATOR_STAGED_DISTRIBUTIONS
         ):
             return None
-        rendered = _operator_kickstart(profile.operator_text)
+        rendered = _operator_kickstart(
+            profile.operator_text, failure_poweroff=manifest.failure_poweroff
+        )
     elif profile.distribution in ("rocky", "rhel") and manifest.login_user is not None:
         rendered = _kickstart(manifest, profile.distribution)
     else:
@@ -1503,18 +1570,24 @@ def _profile_user_data(manifest: Manifest, name: str) -> bytes | None:
     return _ubuntu_user_data(manifest)
 
 
-def _operator_kickstart(text: str) -> bytes:
-    """Return ADR 0018's guard, the operator Kickstart unchanged, then ADR 0021's marker."""
+def _operator_kickstart(text: str, *, failure_poweroff: bool) -> bytes:
+    """Return ADR 0018's guard, the operator Kickstart unchanged, then ADR 0021's marker.
+
+    With the ADR 0038 opt-in, ADR 0039's failure hook follows the marker.
+    """
     # Anaconda runs %pre scripts in file order before installing and %post scripts in file order
     # after it, so the guard precedes every operator section and the marker follows them all.
     template = ROCKY_KICKSTART.read_text()
-    check = template[template.index("set -eu\nzero=") : template.index("cat >/tmp/iso-chain-disk")]
+    check = template[template.index(GUARD_START) : template.index("cat >/tmp/iso-chain-disk")]
     guard = (
         "%pre --erroronfail --interpreter=/bin/sh\n"
         "# ADR 0018, ADR 0034: the blank-disk guard runs before every operator section.\n"
         f"{check}%end\n"
     )
-    composed = (guard + text + OPERATOR_KICKSTART_MARKER).encode()
+    marker = OPERATOR_KICKSTART_MARKER
+    if failure_poweroff:
+        guard, marker = _arm_scripts(guard), _arm_scripts(marker) + FAILURE_KICKSTART_HOOK
+    composed = (guard + text + marker).encode()
     if len(composed) > MAX_KICKSTART_BYTES:
         raise ValidationError("composed Kickstart exceeds 1 MiB")
     return composed
@@ -1882,7 +1955,7 @@ def _configuration_manifest(args: argparse.Namespace) -> tuple[Manifest, bytes, 
         if profile.distribution == "ubuntu":
             _operator_user_data(profile.operator_text, field)
         else:
-            _operator_kickstart(profile.operator_text)
+            _operator_kickstart(profile.operator_text, failure_poweroff=loaded[0].failure_poweroff)
         if profile.distribution not in OPERATOR_STAGED_DISTRIBUTIONS:
             _manifest_error(field, "build does not stage this distribution's file yet (ADR 0034)")
     return loaded
@@ -3967,6 +4040,13 @@ def _install_evidence(
     if record["same_run_collection"] is not True:
         raise ValidationError("installation evidence same-run assertion must be true")
     _verify_input_digests(record, encoded)
+    # ADR 0038, ADR 0039: a launcher or installer failure marker is failure evidence anywhere.
+    if any(
+        FAILURE_MARKER.search(line)
+        for console in ("install_console", "boot_console")
+        for line in _visible_lines(encoded[console])
+    ):
+        raise ValidationError("console log contains failure evidence")
     return record, encoded, manifest, profile
 
 

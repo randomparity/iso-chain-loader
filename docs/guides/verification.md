@@ -227,9 +227,45 @@ this line is a failed install for these stages; other unkeyed media have only th
 Not covered, and unchanged: firmware, GRUB or kernel failures before the launcher; a launcher
 aborted outside `fail` (a shell error or a signal); a command line with no exact
 `iso_chain.failure_poweroff=1` token; and any failure or hang after `kexec` hands off to the
-installer (installer hooks are separate work). Every install verifier refuses a console carrying
+installer, except the Kickstart classes below. Every install verifier refuses a console carrying
 the marker line. The [QEMU record](../experiments/2026-12-14-failure-end-state.md) shows three
 stages end in power-off on pSeries/POWER9; native PowerVM is unproven.
+
+### Kickstart installers
+
+With the same setting ([ADR 0039](../adr/0039-end-failed-kickstart-installs-in-poweroff-on-request.md)),
+derived Rocky and RHEL Kickstart and composed operator Kickstart (Fedora, Rocky, RHEL) end with the
+`cmdline` command and a fixed `%onerror` section that prints `ISO_CHAIN: failed stage=installer`
+and powers the guest off (`systemctl poweroff --force || :`, then the kernel's sysrq power-off for the
+`%post` chroot, where `systemctl` ignores it); the tool-owned `%pre` blank-disk guard, the derived `%post`
+and the completion marker end the same way through an `EXIT` trap, because Anaconda never runs
+`%onerror` after a failing `%pre` or `%post --erroronfail`. `cmdline` makes Anaconda fail instead of
+asking, and it overrides an operator `text`; `graphical` and `vnc` were not run. The stage is always
+`installer`.
+
+With the setting, `build` and `validate-config` refuse an operator Kickstart with a line that
+starts `%onerror`, `%include` or `%ksappend`, read as pykickstart reads a line (quoted or commented
+spellings count, and so does a match inside a script body), naming the field and never the file.
+`# %onerror`, `%onerrors`, `%onerror-x`, `%OnError` and `echo %onerror` are not matches. Without the
+setting nothing changes.
+
+| Failure | Marker and power-off | Observed on |
+| --- | --- | --- |
+| Blank-disk guard fails (derived or operator media) | Yes, `EXIT` trap | Rocky 9.8, QEMU |
+| Tool-owned completion-marker `%post` fails | Yes, `EXIT` trap | Rocky 9.8, QEMU |
+| Derived network `%post` fails | Yes, `EXIT` trap | Not run |
+| Missing package, incomplete storage layout | Yes, `%onerror` under `cmdline` | Rocky 9.8, QEMU |
+| Operator `%pre --erroronfail` or `%post --erroronfail` fails | No: Anaconda waits for a keypress or shows a traceback | Rocky 9.8, QEMU |
+| Kickstart syntax error | No: traceback, no exit | Rocky 9.8, QEMU |
+| Fedora 44 fixed fixtures (`fedora-44-power9.ks`, `fedora-44-powervm.ks`) | No: unchanged, no hook | Not run |
+| Fedora and RHEL operator media | Same text as Rocky; Anaconda behavior unproven | Not run |
+| A working Rocky operator file completing under the appended `cmdline` | Unproven | Not run |
+| A hang without an error, a failure after the installed system boots | No | Not run |
+
+The [QEMU record](../experiments/2026-12-14-kickstart-failure-hook.md) holds commands and limits.
+An unreached class stays as it was before the setting: an orchestrator needs its own deadline. Every
+install verifier refuses an install or boot console carrying the marker; RHEL gains the check with
+its verifier (#97).
 
 ## JSON reports for validation and verification
 
