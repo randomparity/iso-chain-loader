@@ -23,7 +23,7 @@ templates already render, and operator mode refuses the login values. Manifests 
   operator configuration refuses it (ADR 0034). The shared block does not carry it. It is digest
   bound, and without it canonical bytes, rendered answers and ISO digests are unchanged.
 - **One fixed rule.** The derived Rocky and RHEL Kickstart `%post` writes
-  `<login_user> ALL=(ALL) NOPASSWD: ALL` to `/etc/sudoers.d/90-iso-chain-login` with mode 0440 and
+  `<login_user> ALL=(ALL) NOPASSWD:ALL` to `/etc/sudoers.d/90-iso-chain-login` with mode 0440 and
   checks it with `visudo -cf`. The Ubuntu user data sets the login user's cloud-init `sudo` key to
   `ALL=(ALL) NOPASSWD:ALL`. Nothing else is configurable.
 - **Nothing else changes.** Root stays locked (`rootpw --lock`, `disable_root: true`), the account

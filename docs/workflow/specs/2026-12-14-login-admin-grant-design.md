@@ -15,7 +15,7 @@ short of writing a whole operator file.
 2. It requires `login_user` and `ssh_authorized_keys`; operator configuration, a non-boolean, a
    `false`, and a shared block carrying it are refused with errors that omit the value.
 3. Opted-in Rocky and RHEL Kickstarts hold exactly one sudoers drop-in for the login user,
-   `<login_user> ALL=(ALL) NOPASSWD: ALL`, inside the generated `%post`, before the completion
+   `<login_user> ALL=(ALL) NOPASSWD:ALL`, inside the generated `%post`, before the completion
    marker; opted-in Ubuntu user data sets that user's `sudo` to
    `ALL=(ALL) NOPASSWD:ALL`. Root stays locked; no password, group or second rule appears.
 4. QEMU pSeries/POWER9 installs of Rocky 9.8 and Ubuntu 26.04.1 with the opt-in pass their

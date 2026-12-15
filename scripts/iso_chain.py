@@ -96,8 +96,10 @@ LOGIN_USER = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 MAX_KEYS = 16
 MAX_KEY_LENGTH = 8192
 OPTIONAL_ROOT_FIELDS = frozenset(
-    {"operation_binding", "ssh_authorized_keys", "login_user", "hostname"}
+    {"operation_binding", "ssh_authorized_keys", "login_user", "hostname", "login_admin"}
 )
+# ADR 0037: the one rule the opt-in grants the login user, rendered verbatim after the user name.
+LOGIN_ADMIN_RULE = "ALL=(ALL) NOPASSWD:ALL"
 MAC = re.compile(r"^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$")
 DNS_LABEL = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
 # ADR 0036: the installed host name is a lower-case DNS name of at most 64 characters,
@@ -297,6 +299,7 @@ class Manifest:
     login_user: str | None = None
     install: InstallConfig | None = None
     hostname: str | None = None
+    login_admin: bool = False
 
     @property
     def host_name(self) -> str:
@@ -374,6 +377,7 @@ def _manifest_error(field: str, rule: str) -> None:
         "selected_profile",
         "operation_binding",
         "hostname",
+        "login_admin",
         "login_user",
         "ssh_authorized_keys",
         "network",
@@ -939,7 +943,9 @@ def _compose_target_v2(request: object, base: Path, block: Path | None) -> bytes
         **login,
     }
     composed.update(
-        (key, request[key]) for key in ("operation_binding", "hostname") if key in request
+        (key, request[key])
+        for key in ("operation_binding", "hostname", "login_admin")
+        if key in request
     )
     try:
         encoded = _canonical_bytes(composed)
@@ -1024,6 +1030,17 @@ def _login(root: dict[str, object]) -> tuple[tuple[str, ...], str | None]:
     if type(user) is not str or LOGIN_USER.fullmatch(user) is None:
         _manifest_error("login_user", "must match [a-z_][a-z0-9_-]{0,31}")
     return tuple(keys), user
+
+
+def _login_admin(root: dict[str, object], user: str | None) -> bool:
+    """Return whether the manifest opts in to ADR 0037's grant; only true is canonical."""
+    if "login_admin" not in root:
+        return False
+    if root["login_admin"] is not True:
+        _manifest_error("login_admin", "must be true when present")
+    if user is None:
+        _manifest_error("login_admin", "requires login_user and ssh_authorized_keys")
+    return True
 
 
 def _canonical_bytes(data: object) -> bytes:
@@ -1163,7 +1180,7 @@ def load_manifest_bytes(encoded: bytes) -> tuple[Manifest, bytes, str]:
             _manifest_error(
                 "profiles", "operator_user_data requires exactly one profile (ADR 0034)"
             )
-        for key in ("login_user", "ssh_authorized_keys", "install", "hostname"):
+        for key in ("login_user", "ssh_authorized_keys", "install", "hostname", "login_admin"):
             if key in root:
                 _manifest_error(key, "must be absent with operator configuration (ADR 0034)")
     media: dict[str, Artifact] = {}
@@ -1184,6 +1201,7 @@ def load_manifest_bytes(encoded: bytes) -> tuple[Manifest, bytes, str]:
     ):
         _manifest_error("operation_binding", "must be 32 lower-case hex digits")
     keys, user = _login(root)
+    login_admin = _login_admin(root, user)
     network = _validate_network(root["network"])
     for name, profile in profiles:
         # casper's ip= carries one gateway and at most two DNS servers (ADR 0012).
@@ -1215,6 +1233,7 @@ def load_manifest_bytes(encoded: bytes) -> tuple[Manifest, bytes, str]:
         ssh_authorized_keys=keys,
         login_user=user,
         hostname=hostname,
+        login_admin=login_admin,
     )
     if "install" in root:
         manifest = replace(manifest, install=_install_config(root["install"], manifest))
@@ -1280,9 +1299,26 @@ def _manifest_data(manifest: Manifest) -> dict[str, object]:
     if manifest.login_user is not None:
         result["ssh_authorized_keys"] = list(manifest.ssh_authorized_keys)
         result["login_user"] = manifest.login_user
+        if manifest.login_admin:
+            result["login_admin"] = True
     if manifest.install is not None:
         result["install"] = _install_data(manifest.install)
     return result
+
+
+def _sudoers_lines(manifest: Manifest) -> list[str]:
+    """Return the %post lines writing ADR 0037's drop-in, or none without the opt-in."""
+    if not manifest.login_admin:
+        return []
+    dropin = "/etc/sudoers.d/90-iso-chain-login"
+    return [
+        f"cat >{dropin} <<'ISO_CHAIN_SUDOERS'",
+        f"{manifest.login_user} {LOGIN_ADMIN_RULE}",
+        "ISO_CHAIN_SUDOERS",
+        f"chmod 0440 {dropin}",
+        f"restorecon {dropin}",
+        f"visudo -cf {dropin}",
+    ]
 
 
 def _kickstart(manifest: Manifest, distribution: str) -> bytes:
@@ -1331,6 +1367,7 @@ def _kickstart(manifest: Manifest, distribution: str) -> bytes:
         "method=disabled",
         "ISO_CHAIN_KEYFILE",
         f"restorecon {keyfile}",
+        *_sudoers_lines(manifest),
         "%end",
         "",
     ]
@@ -1415,6 +1452,8 @@ def _ubuntu_user_data(manifest: Manifest) -> bytes:
                 "lock_passwd": True,
                 "shell": "/bin/bash",
                 "ssh_authorized_keys": list(manifest.ssh_authorized_keys),
+                # cloud-init writes this value to its own sudoers drop-in (ADR 0037).
+                **({"sudo": LOGIN_ADMIN_RULE} if manifest.login_admin else {}),
             }
         ],
     }
