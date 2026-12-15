@@ -37,6 +37,8 @@ templates already render, and operator mode refuses the login values. Manifests 
 - The manifest stays credential-free (ADR 0017); the field is a flag, not a secret.
 - Rendered answers carry the grant on the ISO, so the media digest differs when it is set.
 - A narrower or configurable rule, a password, or a root unlock needs a new decision.
+- The QEMU proof is recorded in the
+  [experiment](../experiments/2026-12-14-login-admin-installs.md).
 
 ## Considered & rejected
 
