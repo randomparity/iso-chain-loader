@@ -95,9 +95,15 @@ OPERATION_BINDING = re.compile(r"^[0-9a-f]{32}$")
 LOGIN_USER = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 MAX_KEYS = 16
 MAX_KEY_LENGTH = 8192
-OPTIONAL_ROOT_FIELDS = frozenset({"operation_binding", "ssh_authorized_keys", "login_user"})
+OPTIONAL_ROOT_FIELDS = frozenset(
+    {"operation_binding", "ssh_authorized_keys", "login_user", "hostname"}
+)
 MAC = re.compile(r"^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$")
 DNS_LABEL = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
+# ADR 0036: the installed host name is a lower-case DNS name of at most 64 characters,
+# Linux's host name limit.
+HOSTNAME_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+MAX_HOSTNAME_LENGTH = 64
 # The launcher's valid_path character set, so every manifest path that parses also boots.
 URI_PATH = re.compile(r"^/(?:[A-Za-z0-9._~-]+)(?:/[A-Za-z0-9._~-]+)*$")
 MAX_FTP_USERINFO_BYTES = 128
@@ -290,6 +296,16 @@ class Manifest:
     ssh_authorized_keys: tuple[str, ...] = ()
     login_user: str | None = None
     install: InstallConfig | None = None
+    hostname: str | None = None
+
+    @property
+    def host_name(self) -> str:
+        return self.hostname or self.lpar
+
+    @property
+    def prompt_name(self) -> str:
+        """The name agetty prints before login: it stops at the first dot."""
+        return self.host_name.split(".", 1)[0]
 
     def profile(self, name: str) -> InstallerProfile:
         for candidate, profile in self.profiles:
@@ -357,6 +373,7 @@ def _manifest_error(field: str, rule: str) -> None:
         "profiles",
         "selected_profile",
         "operation_binding",
+        "hostname",
         "login_user",
         "ssh_authorized_keys",
         "network",
@@ -921,8 +938,9 @@ def _compose_target_v2(request: object, base: Path, block: Path | None) -> bytes
         "install": {"preset": {"id": name, "revision": revision}, **settings},
         **login,
     }
-    if "operation_binding" in request:
-        composed["operation_binding"] = request["operation_binding"]
+    composed.update(
+        (key, request[key]) for key in ("operation_binding", "hostname") if key in request
+    )
     try:
         encoded = _canonical_bytes(composed)
     except UnicodeEncodeError as error:
@@ -967,6 +985,23 @@ def _compose_target_v1(request: object, base: Path) -> bytes:
     }
     composed.update((key, request[key]) for key in sorted(OPTIONAL_ROOT_FIELDS & request.keys()))
     return json.dumps(composed).encode()
+
+
+def _hostname(value: object) -> str:
+    """Return a lower-case DNS name of at most 64 characters (ADR 0036)."""
+    if (
+        type(value) is not str
+        or not 1 <= len(value) <= MAX_HOSTNAME_LENGTH
+        or not all(HOSTNAME_LABEL.fullmatch(label) for label in value.split("."))
+    ):
+        _manifest_error("hostname", "must be a lower-case DNS name of at most 64 characters")
+    return value
+
+
+def _require_renderable_host_name(manifest: Manifest, what: str) -> None:
+    """Refuse an lpar-derived host name ending in -; a hostname cannot (ADR 0036)."""
+    if manifest.hostname is None and manifest.lpar.endswith("-"):
+        _manifest_error("lpar", f"must not end in - for {what}")
 
 
 def _login(root: dict[str, object]) -> tuple[tuple[str, ...], str | None]:
@@ -1042,8 +1077,7 @@ def _install_config(value: object, manifest: Manifest) -> InstallConfig:
         _manifest_error("install", "requires exactly one matching preset profile")
     if manifest.login_user is None:
         _manifest_error("install", "requires login_user and ssh_authorized_keys")
-    if manifest.lpar.endswith("-"):
-        _manifest_error("lpar", "must not end in - for an unattended install")
+    _require_renderable_host_name(manifest, "an unattended install")
     _layer_login(
         {
             "login_user": manifest.login_user,
@@ -1129,7 +1163,7 @@ def load_manifest_bytes(encoded: bytes) -> tuple[Manifest, bytes, str]:
             _manifest_error(
                 "profiles", "operator_user_data requires exactly one profile (ADR 0034)"
             )
-        for key in ("login_user", "ssh_authorized_keys", "install"):
+        for key in ("login_user", "ssh_authorized_keys", "install", "hostname"):
             if key in root:
                 _manifest_error(key, "must be absent with operator configuration (ADR 0034)")
     media: dict[str, Artifact] = {}
@@ -1143,6 +1177,7 @@ def load_manifest_bytes(encoded: bytes) -> tuple[Manifest, bytes, str]:
     selected_profile = _identifier(root["selected_profile"], "selected_profile")
     if selected_profile not in dict(profiles):
         _manifest_error("selected_profile", "must be listed in profiles")
+    hostname = _hostname(root["hostname"]) if "hostname" in root else None
     binding = root.get("operation_binding")
     if "operation_binding" in root and (
         type(binding) is not str or OPERATION_BINDING.fullmatch(binding) is None
@@ -1179,6 +1214,7 @@ def load_manifest_bytes(encoded: bytes) -> tuple[Manifest, bytes, str]:
         operation_binding=binding,
         ssh_authorized_keys=keys,
         login_user=user,
+        hostname=hostname,
     )
     if "install" in root:
         manifest = replace(manifest, install=_install_config(root["install"], manifest))
@@ -1239,6 +1275,8 @@ def _manifest_data(manifest: Manifest) -> dict[str, object]:
     }
     if manifest.operation_binding is not None:
         result["operation_binding"] = manifest.operation_binding
+    if manifest.hostname is not None:
+        result["hostname"] = manifest.hostname
     if manifest.login_user is not None:
         result["ssh_authorized_keys"] = list(manifest.ssh_authorized_keys)
         result["login_user"] = manifest.login_user
@@ -1254,8 +1292,7 @@ def _kickstart(manifest: Manifest, distribution: str) -> bytes:
         if key.startswith("-"):
             _manifest_error(f"ssh_authorized_keys[{index}]", "must not start with -")
     # Anaconda rejects a host name label that ends in -.
-    if manifest.lpar.endswith("-"):
-        _manifest_error("lpar", f"must not end in - for an unattended {distribution} install")
+    _require_renderable_host_name(manifest, f"an unattended {distribution} install")
     network = manifest.network
     user = shlex.quote(manifest.login_user)
     gateway = dict(network.routes)["0.0.0.0/0"]
@@ -1267,7 +1304,7 @@ def _kickstart(manifest: Manifest, distribution: str) -> bytes:
     dns = ["dns=" + "".join(f"{server};" for server in network.dns)] if network.dns else []
     keyfile = "/etc/NetworkManager/system-connections/iso-chain.nmconnection"
     lines = [
-        f"network --hostname={manifest.lpar}",
+        f"network --hostname={manifest.host_name}",
         f"user --name={user}",
         *(f"sshkey --username={user} {shlex.quote(key)}" for key in manifest.ssh_authorized_keys),
         "%post --erroronfail --interpreter=/bin/sh",
@@ -1337,8 +1374,7 @@ def _profile_kickstart(manifest: Manifest, name: str) -> tuple[Artifact, bytes |
 def _ubuntu_user_data(manifest: Manifest) -> bytes:
     """Render cloud-init user data holding the unattended autoinstall (ADR 0020)."""
     # cloud-init sets the host name from user data; a label ending in - is not a valid one.
-    if manifest.lpar.endswith("-"):
-        _manifest_error("lpar", "must not end in - for an unattended ubuntu install")
+    _require_renderable_host_name(manifest, "an unattended ubuntu install")
     # cloud-init skips creating an existing user, so root would keep its account and could gain
     # the keys, against ADR 0020's locked root.
     if manifest.login_user == "root":
@@ -1365,7 +1401,13 @@ def _ubuntu_user_data(manifest: Manifest) -> bytes:
         autoinstall["late-commands"].insert(0, step)
     autoinstall["network"] = {"version": 2, "ethernets": {"iso0": ethernet}}
     autoinstall["user-data"] = {
-        "hostname": manifest.lpar,
+        "hostname": manifest.host_name,
+        # cloud-init writes only the first label to /etc/hostname unless it prefers the FQDN.
+        **(
+            {"fqdn": manifest.hostname, "prefer_fqdn_over_hostname": True}
+            if manifest.hostname
+            else {}
+        ),
         "disable_root": True,
         "users": [
             {
@@ -1518,6 +1560,7 @@ def _kernel_arguments(manifest: Manifest, digest: str, profile: str) -> list[str
     kickstart = derived[0] if derived is not None else None
     args = [
         f"iso_chain.lpar={manifest.lpar}",
+        *([f"iso_chain.hostname={manifest.hostname}"] if manifest.hostname else []),
         f"iso_chain.mac={manifest.network.mac}",
         f"iso_chain.address={manifest.network.address}",
         *(
@@ -1557,7 +1600,7 @@ def _ubuntu_handoff(manifest: Manifest, profile: InstallerProfile, label: str | 
         "",
         manifest.network.routes[0][1],
         str(interface.netmask),
-        manifest.lpar,
+        manifest.host_name,
         "",
         "off",
         *manifest.network.dns,
@@ -1592,7 +1635,7 @@ def _opensuse_handoff(manifest: Manifest, profile: InstallerProfile) -> list[str
     ifcfg = ",".join((f"{network.mac}={network.address}", network.routes[0][1], *network.dns))
     return [
         f"ifcfg={ifcfg}",
-        f"hostname={manifest.lpar}",
+        f"hostname={manifest.host_name}",
         f"install={manifest.source}{profile.repository.path}",
         "textmode=1",
         "self_update=0",
@@ -3140,7 +3183,7 @@ def _install_unattended(args: argparse.Namespace, distribution: str, manifest: M
             run.boot_timeout,
             fifo,
             staged / "boot.pcap",
-            until=OPERATOR_BOOT_STOP[0] if operator else f"{manifest.lpar} login:".encode(),
+            until=OPERATOR_BOOT_STOP[0] if operator else f"{manifest.prompt_name} login:".encode(),
         )
         result = {
             "version": 1,
@@ -3967,7 +4010,7 @@ def _verify_installer_reboot(encoded: bytes) -> None:
         raise ValidationError("install console must end the installation with one reboot")
 
 
-def _verify_installed_disk_boot(encoded: bytes, lpar: str, operator: bool) -> None:
+def _verify_installed_disk_boot(encoded: bytes, prompt_name: str, operator: bool) -> None:
     lines = _visible_lines(encoded)
     handoff = "ISO_CHAIN: GRUB installed-disk handoff"
     if (
@@ -3980,7 +4023,7 @@ def _verify_installed_disk_boot(encoded: bytes, lpar: str, operator: bool) -> No
     if operator:
         return
     # The kernel may print on the prompt's line before the harness stops QEMU.
-    prompt = f"{lpar} login:"
+    prompt = f"{prompt_name} login:"
     if not any(line.startswith(prompt) for line in lines[lines.index(handoff) + 1 :]):
         raise ValidationError("boot console lacks the installed system's login prompt")
 
@@ -4018,7 +4061,7 @@ def _verify_unattended_install(args: argparse.Namespace, distribution: str) -> t
     if distribution == "ubuntu":
         _verify_autoinstall_marker(encoded["install_console"])
     install_network = _verify_install_disk_and_traffic(record, encoded, manifest, profile)
-    _verify_installed_disk_boot(encoded["boot_console"], manifest.lpar, operator)
+    _verify_installed_disk_boot(encoded["boot_console"], manifest.prompt_name, operator)
     boot_network = _verify_capture(encoded["boot_pcap"])
     return (
         "manifest: passed",

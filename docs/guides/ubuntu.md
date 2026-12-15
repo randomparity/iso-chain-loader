@@ -112,14 +112,16 @@ key is one quoted value. Its autoinstall configuration:
   refresh, or snaps; the installer still reaches geoip, the snap store, and NTS time servers, and
   the installed system keeps Ubuntu's default apt sources;
 - writes a netplan configuration matching the manifest MAC with its address, default route, and
-  DNS servers, and no DHCP or IPv6, and sets the host name to `lpar`; the installed kernel also
+  DNS servers, and no DHCP or IPv6, and sets the host name to `hostname` (with `fqdn` and
+  `prefer_fqdn_over_hostname`) when the manifest has one, otherwise `lpar`; the installed kernel also
   gets `ipv6.disable=1` and masks networkd in its dracut initrd, which would otherwise run DHCP on
   every interface;
 - ends with a late command that sets `iso_chain_installed=1` in the installed `grubenv`, then
   reboots. A keyed ISO's menu boots an installed disk only when that marker is set, so an
   install interrupted earlier stays on the installer entry, whose blank-disk guard refuses it.
 
-`build` refuses an `lpar` ending in `-`, which is not a valid host name, `root` as the login user,
+`build` refuses an `lpar` ending in `-` when no `hostname` is set, which is not a valid host name,
+`root` as the login user,
 and a keyed manifest that mixes Rocky and Ubuntu profiles. Prepare the launcher initramfs from this
 revision: an older launcher ignores the user-data arguments and starts the interactive installer.
 
@@ -176,6 +178,8 @@ Each record has its own result and boundary sections:
   QEMU pSeries/POWER9.
 - [Operator-file launcher installs](../experiments/2026-10-29-operator-file-installs.md): QEMU
   pSeries/POWER9, stopped at the installed-disk handoff.
+- [Installed host name installs](../experiments/2026-12-14-installed-host-name-installs.md): QEMU
+  pSeries/POWER9.
 
 No Ubuntu record covers native PowerVM.
 

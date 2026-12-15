@@ -157,7 +157,8 @@ not prove that the installed system boots or accepts a login.
 The verifiers keep the canonical manifest, the launcher log with the composed bytes' `media: passed`,
 one installer `reboot: Restarting system`, Ubuntu's `autoinstall-disk: passed` marker, disk
 mutation, traffic rules and both captures. They require exactly one installed-disk handoff and drop
-the installed-system observations: the `<lpar> login:` prompt for Rocky and Ubuntu, and for Fedora
+the installed-system observations: the `<lpar> login:` prompt for Rocky and Ubuntu (the first label
+of `hostname` when set), and for Fedora
 the `installed-boot: passed` marker and the `--kickstart` input. They print
 `installed-disk-handoff: passed` in place of `installed-disk-boot: passed` (Rocky and Ubuntu) or
 `disk-only-boot: passed` (Fedora). `verify-fedora-install-evidence` takes `--boot-pcap` instead of

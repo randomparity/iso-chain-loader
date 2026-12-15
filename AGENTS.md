@@ -66,6 +66,10 @@ HMC/VIOS orchestration belongs to #6; firmware security and native PowerVM proof
   #97
   ([ADR 0034](docs/adr/0034-carry-operator-installer-configuration-in-the-manifest.md),
   [QEMU proof](docs/experiments/2026-10-29-operator-file-installs.md)).
+- Manifest and target `hostname` is optional, a lower-case DNS name (labels 1 to 63, 64 total) that
+  replaces `lpar` as the installed host name; `lpar` keeps identifying the partition, absent leaves
+  digests unchanged, and operator media refuses it
+  ([ADR 0036](docs/adr/0036-accept-an-installed-host-name-separate-from-the-partition-name.md)).
 - Keep manifests, media, source trees, logs, access logs, disk hashes and packet captures private:
   `umask 077`, fresh paths per run, never commit them. Errors must not echo private/untrusted data.
 - Claim success only from canonical evidence records binding console, access-log, capture and
