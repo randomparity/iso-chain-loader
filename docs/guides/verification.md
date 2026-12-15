@@ -258,6 +258,7 @@ setting nothing changes.
 | Kickstart syntax error | No: traceback, no exit | Rocky 9.8, QEMU |
 | Fedora 44 fixed fixtures (`fedora-44-power9.ks`, `fedora-44-powervm.ks`) | No: unchanged, no hook | Not run |
 | Fedora and RHEL operator media | Same text as Rocky; Anaconda behavior unproven | Not run |
+| A working Rocky operator file completing under the appended `cmdline` | Unproven | Not run |
 | A hang without an error, a failure after the installed system boots | No | Not run |
 
 The [QEMU record](../experiments/2026-12-14-kickstart-failure-hook.md) holds commands and limits.

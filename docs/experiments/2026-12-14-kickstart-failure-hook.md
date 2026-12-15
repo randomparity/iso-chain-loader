@@ -84,4 +84,5 @@ rendering code and have unit tests, but no QEMU arm ran, so their Anaconda behav
 RHEL unattended install proof waits for #97. Failure classes behind a keypress or a traceback
 (operator `%pre`, operator `%post --erroronfail`, syntax errors), hangs, and failures after the
 installed system boots are not covered and need an orchestrator deadline. Only the `ok` arm ran a
-canonical verifier; the failure arms are console observations.
+canonical verifier; the failure arms are console observations. No armed operator-media success
+arm ran, so a working operator file completing under the appended `cmdline` is unproven.

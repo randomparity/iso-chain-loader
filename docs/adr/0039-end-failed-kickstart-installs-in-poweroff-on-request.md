@@ -65,7 +65,8 @@ incomplete storage layout. Does not, and stays as today: a Kickstart syntax erro
 traceback), an operator `%pre --erroronfail` failure (traceback) or `%post --erroronfail` failure
 (waits for ENTER), Fedora's fixed fixtures, hangs without an error, and a guest that fails before
 Anaconda starts or after it hands off the installed system. RHEL and Fedora operator
-media share the rendering code and carry the same text; their Anaconda behavior is unproven here.
+media share the rendering code and carry the same text; their Anaconda behavior is unproven here,
+and no armed operator-media success arm ran on Rocky either.
 See [the experiment](../experiments/2026-12-14-kickstart-failure-hook.md).
 
 ## Consequences
