@@ -24,13 +24,13 @@ distribution guide's [Prepare the profile](rocky.md#prepare-the-profile) section
 distribution and release and must match exactly one base profile; the ISO carries only that profile,
 under its base key, and its embedded manifest records `operation_binding`. `lpar` is a lower-case
 identifier of at most 32 characters and becomes the installer hostname unless `hostname` is set.
-The request may also carry `hostname`, a lower-case DNS name of at most 253 characters whose labels
+The request may also carry `hostname`, a lower-case DNS name of at most 64 characters whose labels
 are 1 to 63 characters of `a-z`, `0-9` and `-`, not starting or ending with `-`. The manifest digest
 binds it, and it replaces `lpar` as the installed system's host name and the installer's host name
 argument, while `lpar` keeps identifying the partition. Without it behavior and digests are
 unchanged. Operator-file media refuses it, since the operator's file owns the host name. Linux
-limits a host name to 64 bytes, so a longer name passes validation and is expected to fail on the
-target ([ADR 0036](../adr/0036-accept-an-installed-host-name-separate-from-the-partition-name.md)).
+limits a host name to 64 bytes, so a longer name is refused
+([ADR 0036](../adr/0036-accept-an-installed-host-name-separate-from-the-partition-name.md)).
 
 The request may also carry `ssh_authorized_keys`, 1 to 16 public keys that are each one printable
 line of 1 to 8,192 characters, and `login_user`, matching `[a-z_][a-z0-9_-]{0,31}`; they appear

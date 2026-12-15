@@ -80,8 +80,9 @@ Raw manifests, media, keys, logs, captures and disks remain in private storage.
   the launcher harness and unit tests. RHEL's unattended proof waits for #97.
 - The Rocky arm ran at `ccbc0a3` and was not repeated at `16b41c9`, whose change touches only the
   Ubuntu user data.
-- The names stayed under Linux's 64-byte host name limit. A name of 65 to 253 characters passes
-  validation as the issue specifies and was not run.
+- The names stayed under Linux's 64-byte host name limit. A later change capped `hostname` at 64
+  characters (ADR 0036); it touches only the length check in the build and launcher validators, which
+  both arms' 23-character names already satisfied, so neither arm was re-run.
 - The console prompt cannot tell a short name from a qualified one; the `/etc/hostname` reads came
   from a manual inspection of each final disk, not from a verifier.
 - A single acceptance run per arm; QEMU results are not native PowerVM proof.

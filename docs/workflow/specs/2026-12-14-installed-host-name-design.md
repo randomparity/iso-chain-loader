@@ -11,8 +11,9 @@ with no dots. A consumer cannot give the installed system a DNS name, fully qual
 ## Success
 
 1. Target requests v1 and v2 and manifest v4 accept optional `hostname`, a lower-case DNS name of
-   1 to 253 characters with 1 to 63 character labels; anything else fails with an error that omits
-   the value. It is covered by the digest; without it, canonical bytes and digests are unchanged.
+   1 to 64 characters in total with 1 to 63 character labels; anything else fails with an error
+   that omits the value. It is covered by the digest; without it, canonical bytes and digests are
+   unchanged.
 2. The host name is `hostname` or else `lpar`, and is passed to the installer for Fedora and
    openSUSE, at each of: Rocky/RHEL Kickstart, Ubuntu user data,
    the launcher's `ip=` host name for Fedora, Rocky, RHEL and Ubuntu, and openSUSE `hostname=`.
@@ -41,9 +42,9 @@ operator files; `lpar` rules; native PowerVM proof; RHEL unattended proof (#97).
    hosts; the launcher on ppc64le POWER9 under QEMU or PowerVM.
 2. Invariants: digest-bound manifest as the single source; build and launcher validation aligned;
    unchanged digests without the field; no private data in errors.
-3. Accepted: names over Linux's 64-byte host name limit pass the issue's DNS limits and are expected
-   to fail on the target; the installer line is not bounded at build; DNS uniqueness is the
-   consumer's; the prompt shows only the first label.
+3. Accepted: names of 65 to 253 characters, valid DNS but over Linux's 64-byte host name limit, are
+   refused by the operator's decision to cap at 64; the installer line is not bounded at build;
+   DNS uniqueness is the consumer's; the prompt shows only the first label.
 4. Covered elsewhere: operator-file host names (ADR 0034); RHEL unattended proof (#97).
 
 ## Validation

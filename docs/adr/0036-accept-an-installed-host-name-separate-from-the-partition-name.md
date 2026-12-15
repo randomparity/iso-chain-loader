@@ -17,9 +17,11 @@ assigns cannot give the installed system that name, and cannot use a fully quali
 - **One optional field.** `hostname` is an optional root field of manifest v4 and of target requests
   v1 and v2, copied through composition. The manifest digest covers it; with the field absent the
   canonical bytes, digests and rendered files are unchanged. Manifest v4 stays version 4.
-- **Format.** A lower-case DNS name of at most 253 characters, no trailing dot, each label 1 to 63
-  characters of `[a-z0-9-]` that neither starts nor ends with `-`. Upper-case, IDN and underscore
-  names are rejected.
+- **Format.** A lower-case DNS name of at most 64 characters in total, no trailing dot, each label 1
+  to 63 characters of `[a-z0-9-]` that neither starts nor ends with `-`. Upper-case, IDN and
+  underscore names are rejected. The 64-character total is narrower than the 253 of DNS and of the
+  issue's Expected section: the operator chose Linux's 64-byte host name limit, so the build
+  refuses a name the installer or installed system could not set.
 - **Rendered value.** The host name is `hostname` when present, otherwise `lpar`. It replaces `lpar`
   in the Rocky and RHEL Kickstart `network --hostname`, the Ubuntu user data `hostname`, the
   installer `ip=` host name field for Fedora, Rocky, RHEL and Ubuntu, and openSUSE's `hostname=`. For
@@ -44,9 +46,9 @@ assigns cannot give the installed system that name, and cannot use a fully quali
   only to a tool that has this change.
 - The installed system's kernel host name may be a fully qualified name; the console prompt shows
   only its first label, so the evidence cannot tell a short name from a qualified one.
-- The issue's DNS limits admit names longer than Linux's 64-byte host name limit. Build accepts them
-  as specified; such a name is expected to fail on the installer or installed system. A tighter
-  bound is a later decision, since loosening a bound is compatible and tightening it is not.
+- A name of 65 to 253 characters is valid DNS and was in the issue's Expected section, but the
+  build and launcher refuse it. A consumer allocating longer DNS names must give the installed
+  system a shorter host name. Raising the bound later is compatible.
 - The installer command line is not bounded at build; only the launcher's own line is.
 - Nothing resolves or registers the name; the consumer owns DNS.
 
@@ -62,6 +64,6 @@ assigns cannot give the installed system that name, and cannot use a fully quali
   fully qualified name on the installed system, and the first label is still what the prompt shows.
 - **Accept `hostname` in operator mode and ignore it.** judgment: fit; a field that is carried and
   silently unused misleads, and ADR 0034 leaves the installed network to the operator's file.
-- **Cap the host name at Linux's 64 bytes.** judgment: fit; the issue's Expected section sets the
-  DNS limits of 253 characters and 63 per label, and the cap can be added later, whereas removing
-  one cannot.
+- **Accept the full 253 DNS characters.** judgment: fit; the first design did, and the operator
+  then chose the 64-byte cap, since a name over Linux's limit could only fail on the target, after
+  an install, and tightening a published bound later would be incompatible.

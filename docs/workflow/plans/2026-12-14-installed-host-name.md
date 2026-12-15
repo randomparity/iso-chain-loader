@@ -15,7 +15,7 @@ the launcher, 150 test lines, plus guides and README.
 ## Global Constraints
 
 - Standard library only; annotate functions; ruff 100 columns; errors never echo the value.
-- Name rule: at most 253 characters; labels fullmatch `[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`.
+- Name rule: at most 64 characters; labels fullmatch `[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?`.
 - Kernel arguments under 2,048 bytes; `iso_chain.lpar` unchanged; absent field leaves bytes unchanged.
 - `.secrets.baseline` holds line numbers; refresh only shifted ones.
 
@@ -39,7 +39,7 @@ Interfaces: `HOSTNAME_LABEL: re.Pattern`; `_hostname(value: object) -> str`;
 Verification:
 
 - Contract: field validation, composition and digest. Mode: focused-test. `ManifestV4Tests` and
-  `TargetRequestTests` cases (accept FQDN, 253/254 characters, 63/64 label, upper-case, underscore,
+  `TargetRequestTests` cases (accept FQDN, 64/65 characters, 63/64 label, upper-case, underscore,
   trailing dot, empty label, leading/trailing `-`, non-string, operator configuration, v1 and v2
   composition, absent field digest equals the pre-change digest). Red: unknown field `hostname`.
   Green: `.venv/bin/python -m unittest tests.test_iso_chain.ManifestV4Tests tests.test_iso_chain.TargetRequestTests`.
@@ -66,7 +66,7 @@ Interfaces: `valid_hostname()`; variables `hostname`, `hostname_seen`;
 Verification:
 
 - Contract: parse, validation, handoff. Mode: focused-test. Harness cases: FQDN reaches `ip=` for
-  each distribution and `hostname=` for openSUSE; bad characters, 254 characters, 64-character
+  each distribution and `hostname=` for openSUSE; bad characters, 65 characters, 64-character
   label, empty, empty-then-value, repeated and `-`-edged names fail before downloads; absent keeps
   `lpar`. Red: the
   argument is rejected as unknown. Green: `bash tests/test_iso_chain_launch.sh`.
