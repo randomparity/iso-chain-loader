@@ -1763,6 +1763,56 @@ class ManifestV4Tests(unittest.TestCase):
         popen.assert_not_called()
         self.assertIn("must not declare %onerror", stderr.getvalue())
 
+    def ubuntu_operator_data(self, autoinstall, **changes):
+        text = "#cloud-config\n" + json.dumps({"autoinstall": autoinstall}) + "\n"
+        profile = dict(ubuntu_profile(), operator_user_data=text)
+        return ubuntu_manifest_data(profiles={"ubuntu": profile}, **changes)
+
+    def test_failure_poweroff_refuses_operator_user_data_that_declares_error_commands(self):
+        canary = "PRIVATE_OPERATOR_CANARY"
+        for value in ([["echo", canary]], [], None, canary):
+            autoinstall = {"version": 1, "error-commands": value}
+            with self.subTest(value=repr(value)):
+                with self.assertRaisesRegex(
+                    iso_chain.ValidationError,
+                    "^manifest profiles.<profile>.operator_user_data: must not declare "
+                    "error-commands when failure_poweroff is set \\(ADR 0040\\)$",
+                ) as caught:
+                    self.load(self.ubuntu_operator_data(autoinstall, failure_poweroff=True))
+                self.assertNotIn(canary, str(caught.exception))
+                self.load(self.ubuntu_operator_data(autoinstall))
+        for autoinstall in (
+            {"early-commands": [["echo", "error-commands"]]},
+            {"user-data": {"error-commands": []}},
+            {"error_commands": []},
+            {"Error-Commands": []},
+        ):
+            with self.subTest(autoinstall=autoinstall):
+                self.load(self.ubuntu_operator_data(autoinstall, failure_poweroff=True))
+
+    def test_failure_poweroff_keeps_the_operator_user_data_grammar_reason_at_load(self):
+        profile = dict(ubuntu_profile(), operator_user_data="#cloud-config\n[]\n")
+        data = ubuntu_manifest_data(profiles={"ubuntu": profile}, failure_poweroff=True)
+        with self.assertRaisesRegex(
+            iso_chain.ValidationError, "must be #cloud-config and one JSON"
+        ):
+            self.load(data)
+
+    def test_failure_poweroff_user_data_refusal_runs_before_any_external_command(self):
+        path = self.root / "manifest.json"
+        data = self.ubuntu_operator_data({"error-commands": []}, failure_poweroff=True)
+        path.write_text(json.dumps(data))
+        with (
+            mock.patch("scripts.iso_chain.subprocess.run") as run,
+            mock.patch("scripts.iso_chain.subprocess.Popen") as popen,
+            mock.patch.object(sys, "argv", ["iso_chain", "validate-config", "--config", str(path)]),
+            contextlib.redirect_stderr(io.StringIO()) as stderr,
+        ):
+            self.assertEqual(iso_chain.main(), 2)
+        run.assert_not_called()
+        popen.assert_not_called()
+        self.assertIn("must not declare error-commands", stderr.getvalue())
+
     def test_operator_fields_belong_to_their_distributions(self):
         fedora = manifest_data()["profiles"]["fedora"]
         text = "text\n"
@@ -3740,6 +3790,48 @@ class UbuntuUserDataTests(unittest.TestCase):
             self.assertRaisesRegex(iso_chain.ValidationError, "^composed user data exceeds 1 MiB$"),
         ):
             iso_chain._operator_user_data(text, field)
+
+    def test_failure_poweroff_adds_one_fixed_error_commands_list_only_when_set(self):
+        hook = iso_chain.FAILURE_UBUNTU_ERROR_COMMANDS
+        default = self.render()
+        self.assertNotIn(b"error-commands", default)
+        self.assertEqual(
+            self.document(self.render(failure_poweroff=True)),
+            {**self.document(default), "error-commands": hook},
+        )
+        self.assertEqual([command[:2] for command in hook], [["sh", "-c"]])
+        script = hook[0][2]
+        self.assertIn("ISO_CHAIN: failed stage=installer", script)
+        self.assertLess(script.index("ISO_CHAIN"), script.index("systemctl poweroff --force"))
+
+    def test_failure_poweroff_adds_error_commands_to_operator_user_data(self):
+        field = "profiles.ubuntu.operator_user_data"
+        text = self.operator_text({"version": 1, "late-commands": [["echo", "late"]]})
+        default = iso_chain._operator_user_data(text, field)
+        self.assertEqual(
+            iso_chain._operator_user_data(text, field, failure_poweroff=False), default
+        )
+        self.assertNotIn(b"error-commands", default)
+        armed = iso_chain._operator_user_data(text, field, failure_poweroff=True)
+        self.assertEqual(
+            self.document(armed),
+            {**self.document(default), "error-commands": iso_chain.FAILURE_UBUNTU_ERROR_COMMANDS},
+        )
+
+    def test_failure_poweroff_reaches_profile_and_validate_config_composition(self):
+        text = self.operator_text({"version": 1})
+        profile = dict(ubuntu_profile(), operator_user_data=text)
+        data = ubuntu_manifest_data(profiles={"ubuntu": profile}, failure_poweroff=True)
+        manifest, _, _ = iso_chain.load_manifest_bytes(json.dumps(data).encode())
+        self.assertIn(b"error-commands", iso_chain._profile_user_data(manifest, "ubuntu"))
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "manifest.json"
+        path.write_text(json.dumps(data))
+        args = SimpleNamespace(config=str(path), target=None, base_config=None)
+        with mock.patch.object(
+            iso_chain, "_operator_user_data", wraps=iso_chain._operator_user_data
+        ) as compose:
+            iso_chain.validate_configuration(args)
+        self.assertTrue(compose.call_args.kwargs["failure_poweroff"])
 
 
 class ContainerBuildTests(unittest.TestCase):
@@ -7402,6 +7494,19 @@ class UbuntuInstallEvidenceTests(unittest.TestCase):
             self.write_requests(requests)
             with self.subTest(requests=len(requests)):
                 self.rejects("HTTP evidence must be exactly")
+
+    def test_rejects_an_installer_failure_marker_in_either_console(self):
+        marker = "ISO_CHAIN: failed stage=installer"
+        for name, lines in (
+            ("install-console.log", [*self.install_lines[:-1], marker, self.install_lines[-1]]),
+            ("boot-console.log", [marker, *self.boot_lines]),
+        ):
+            self.paths[name].write_text("\n".join(lines) + "\n")
+            with self.subTest(console=name):
+                self.rejects("console log contains failure evidence")
+            self.paths[name].write_text(
+                "\n".join(self.install_lines if "install" in name else self.boot_lines) + "\n"
+            )
 
     def test_requires_autoinstall_markers_for_one_disk_after_the_handoff(self):
         marker = "autoinstall-disk: passed vda"

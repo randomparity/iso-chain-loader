@@ -6,6 +6,8 @@ Accepted. Extends [ADR 0038](0038-end-failed-launcher-gates-in-poweroff-on-reque
 `kexec` handoff for Kickstart media. For media that set the ADR 0038 opt-in it amends the
 composition sentence of [ADR 0034](0034-carry-operator-installer-configuration-in-the-manifest.md)
 (guard, operator text, marker): that text stays as written and describes media without the opt-in.
+[ADR 0040](0040-end-failed-ubuntu-autoinstalls-in-poweroff-on-request.md) extends that amendment to
+Ubuntu operator user data.
 
 ## Context
 

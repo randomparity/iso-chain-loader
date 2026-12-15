@@ -227,8 +227,8 @@ this line is a failed install for these stages; other unkeyed media have only th
 Not covered, and unchanged: firmware, GRUB or kernel failures before the launcher; a launcher
 aborted outside `fail` (a shell error or a signal); a command line with no exact
 `iso_chain.failure_poweroff=1` token; and any failure or hang after `kexec` hands off to the
-installer, except the Kickstart classes below. Every install verifier refuses a console carrying
-the marker line. The [QEMU record](../experiments/2026-12-14-failure-end-state.md) shows three
+installer, except the Kickstart and Ubuntu autoinstall classes below. Every install verifier
+refuses a console carrying the marker line. The [QEMU record](../experiments/2026-12-14-failure-end-state.md) shows three
 stages end in power-off on pSeries/POWER9; native PowerVM is unproven.
 
 ### Kickstart installers
@@ -266,6 +266,36 @@ The [QEMU record](../experiments/2026-12-14-kickstart-failure-hook.md) holds com
 An unreached class stays as it was before the setting: an orchestrator needs its own deadline. Every
 install verifier refuses an install or boot console carrying the marker; RHEL gains the check with
 its verifier (#97).
+
+### Ubuntu autoinstall
+
+With the same setting ([ADR 0040](../adr/0040-end-failed-ubuntu-autoinstalls-in-poweroff-on-request.md)),
+derived Ubuntu user data and composed operator user data carry one fixed autoinstall
+`error-commands` entry: it prints `ISO_CHAIN: failed stage=installer` to the console and runs
+`systemctl poweroff --force`. Subiquity runs `error-commands` from its top-level error handler, in
+the installer environment, so no chroot fallback is needed. The stage is always `installer`.
+
+With the setting, `build` and `validate-config` refuse operator user data whose autoinstall object
+has an `error-commands` key, whatever its value, naming the field and never the file. The same key
+under `user-data` or `early-commands` text, `error_commands` and `Error-Commands` are not matches,
+because subiquity reads only the exact top-level key. Without the setting nothing changes.
+
+| Failure | Marker and power-off | Observed on |
+| --- | --- | --- |
+| Blank-disk guard fails (derived or operator media) | Yes | Ubuntu 26.04.1, QEMU |
+| Operator `early-commands` entry fails | Yes | Ubuntu 26.04.1, QEMU |
+| Operator `late-commands` entry fails | Yes | Ubuntu 26.04.1, QEMU |
+| Package the offline install cannot find | Yes | Ubuntu 26.04.1, QEMU |
+| Schema-invalid autoinstall value (`shutdown: bogus`) | Yes | Ubuntu 26.04.1, QEMU |
+| Unrecognised top-level key, unknown storage layout name | Not a failure: subiquity warns or installs anyway | Ubuntu 26.04.1, QEMU (design probes) |
+| Operator `interactive-sections` that makes subiquity ask | No: it asks instead of failing | Not run |
+| Failure before subiquity starts, or after the installed system boots | No | Not run |
+| A hang without an error | No | Not run |
+
+The [QEMU record](../experiments/2026-12-15-ubuntu-failure-hook.md) holds commands and limits. An
+unreached class stays as it was before the setting: an orchestrator needs its own deadline. Every
+install verifier refuses an install or boot console carrying the marker, and an armed derived
+install that succeeds passed `verify-ubuntu-install-evidence`.
 
 ## JSON reports for validation and verification
 

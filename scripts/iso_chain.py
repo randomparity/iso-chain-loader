@@ -212,6 +212,18 @@ FAILURE_KICKSTART_TRAP = (
     f'trap \'status=$?; [ "$status" -eq 0 ] || {{ {FAILURE_KICKSTART_MARKER}; '
     f"{FAILURE_KICKSTART_POWEROFF}; }}' EXIT\n"
 )
+# ADR 0040: the fixed list subiquity runs from its top-level error handler. Its output goes to a
+# log, so the marker goes to the console directly; the leading newline keeps it on a line of its own.
+FAILURE_UBUNTU_ERROR_COMMANDS = [
+    [
+        "sh",
+        "-c",
+        (
+            "printf '\\nISO_CHAIN: failed stage=installer\\n' >/dev/console || :\n"
+            "systemctl poweroff --force\n"
+        ),
+    ]
+]
 GUARD_START = "set -eu\nzero="
 
 
@@ -1098,16 +1110,20 @@ def _kickstart_first_word(line: str) -> str:
 
 
 def _refuse_operator_failure_hook(profiles: tuple[tuple[str, InstallerProfile], ...]) -> None:
-    """Refuse an operator Kickstart that would shadow or hide ADR 0039's hook, without echoing it."""
+    """Refuse operator text that would shadow or hide ADR 0039/0040's hook, without echoing it."""
     for name, profile in profiles:
-        if profile.operator_text is None or OPERATOR_FIELDS[profile.distribution] != (
-            "operator_kickstart"
-        ):
+        if profile.operator_text is None:
+            continue
+        field = f"profiles.{name}.{OPERATOR_FIELDS[profile.distribution]}"
+        if profile.distribution == "ubuntu":
+            if "error-commands" in _operator_autoinstall(profile.operator_text, field):
+                _manifest_error(
+                    field, "must not declare error-commands when failure_poweroff is set (ADR 0040)"
+                )
             continue
         # A line inside a script body that looks like a header is refused too: refusing costs less
         # than parsing the shell.
         words = {_kickstart_first_word(line) for line in profile.operator_text.split("\n")}
-        field = f"profiles.{name}.operator_kickstart"
         if "%onerror" in words:
             _manifest_error(
                 field, "must not declare %onerror when failure_poweroff is set (ADR 0039)"
@@ -1528,6 +1544,8 @@ def _ubuntu_user_data(manifest: Manifest) -> bytes:
         step += ["sh", manifest.install.timezone, manifest.install.locale]
         autoinstall["late-commands"].insert(0, step)
     autoinstall["network"] = {"version": 2, "ethernets": {"iso0": ethernet}}
+    if manifest.failure_poweroff:
+        autoinstall["error-commands"] = FAILURE_UBUNTU_ERROR_COMMANDS
     autoinstall["user-data"] = {
         "hostname": manifest.host_name,
         # cloud-init writes only the first label to /etc/hostname unless it prefers the FQDN.
@@ -1564,7 +1582,11 @@ def _profile_user_data(manifest: Manifest, name: str) -> bytes | None:
     if profile.distribution != "ubuntu":
         return None
     if profile.operator_text is not None:
-        return _operator_user_data(profile.operator_text, f"profiles.{name}.operator_user_data")
+        return _operator_user_data(
+            profile.operator_text,
+            f"profiles.{name}.operator_user_data",
+            failure_poweroff=manifest.failure_poweroff,
+        )
     if manifest.login_user is None:
         return None
     return _ubuntu_user_data(manifest)
@@ -1618,8 +1640,8 @@ def _check_operator_strings(value: object, depth: int = 0) -> None:
             _check_operator_strings(item, depth + 1)
 
 
-def _operator_user_data(text: str, field: str) -> bytes:
-    """Return operator user data with the template's guard first and marker last (ADR 0034)."""
+def _operator_autoinstall(text: str, field: str) -> dict[str, object]:
+    """Parse operator user data into its one autoinstall object (ADR 0034)."""
     try:
         if not text.startswith("#cloud-config\n"):
             raise ValueError("missing #cloud-config line")
@@ -1633,9 +1655,10 @@ def _operator_user_data(text: str, field: str) -> bytes:
         autoinstall = document.get("autoinstall") if type(document) is dict else None
         if type(autoinstall) is not dict or document.keys() != {"autoinstall"}:
             raise ValueError("not one autoinstall object")
-        early = autoinstall.get("early-commands", [])
-        late = autoinstall.get("late-commands", [])
-        if type(early) is not list or type(late) is not list:
+        if any(
+            type(autoinstall.get(key, [])) is not list
+            for key in ("early-commands", "late-commands")
+        ):
             raise ValueError("commands are not arrays")
     except ValueError, RecursionError:
         _manifest_error(
@@ -1644,11 +1667,19 @@ def _operator_user_data(text: str, field: str) -> bytes:
             "integer numbers and permitted characters, keys of at most 1,000 serialised "
             "characters and at most 64 nesting levels (ADR 0034)",
         )
+    return autoinstall
+
+
+def _operator_user_data(text: str, field: str, *, failure_poweroff: bool = False) -> bytes:
+    """Return operator user data with the template's guard first and marker last (ADR 0034)."""
+    autoinstall = _operator_autoinstall(text, field)
+    early, late = autoinstall.get("early-commands", []), autoinstall.get("late-commands", [])
     template = json.loads(UBUNTU_AUTOINSTALL.read_text())
     autoinstall = {
         **autoinstall,
         "early-commands": [template["early-commands"][0], *early],
         "late-commands": [*late, template["late-commands"][-1]],
+        **({"error-commands": FAILURE_UBUNTU_ERROR_COMMANDS} if failure_poweroff else {}),
     }
     document = json.dumps(
         {"autoinstall": autoinstall}, ensure_ascii=False, indent=2, sort_keys=True
@@ -1953,7 +1984,9 @@ def _configuration_manifest(args: argparse.Namespace) -> tuple[Manifest, bytes, 
             continue
         field = f"profiles.{name}.{OPERATOR_FIELDS[profile.distribution]}"
         if profile.distribution == "ubuntu":
-            _operator_user_data(profile.operator_text, field)
+            _operator_user_data(
+                profile.operator_text, field, failure_poweroff=loaded[0].failure_poweroff
+            )
         else:
             _operator_kickstart(profile.operator_text, failure_poweroff=loaded[0].failure_poweroff)
         if profile.distribution not in OPERATOR_STAGED_DISTRIBUTIONS:
