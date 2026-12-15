@@ -195,7 +195,8 @@ OPERATOR_KICKSTART_MARKER = (
 # Anaconda runs %onerror in the installer environment, whose script output goes to a log, so the
 # marker goes to the console directly; the leading newline keeps it on a line of its own.
 FAILURE_KICKSTART_MARKER = 'printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console'
-FAILURE_KICKSTART_POWEROFF = "systemctl poweroff --force"
+# systemctl ignores a power-off inside the %post chroot, so the kernel's sysrq power-off follows it.
+FAILURE_KICKSTART_POWEROFF = "systemctl poweroff --force; echo o >/proc/sysrq-trigger"
 FAILURE_KICKSTART_HOOK = (
     "# ADR 0039: text mode asks instead of failing, so the error hook never runs there.\n"
     "cmdline\n"

@@ -2950,13 +2950,13 @@ EXPECTED_FAILURE_HOOK = (
     "%onerror --interpreter=/bin/sh\n"
     "# ADR 0039: the installer failed; print ADR 0038's marker and power off.\n"
     'printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console\n'
-    "systemctl poweroff --force\n"
+    "systemctl poweroff --force; echo o >/proc/sysrq-trigger\n"
     "%end\n"
 )
 EXPECTED_GUARD_TRAP = (
     'trap \'status=$?; [ "$status" -eq 0 ] || '
     '{ printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console; '
-    "systemctl poweroff --force; }' EXIT\n"
+    "systemctl poweroff --force; echo o >/proc/sysrq-trigger; }' EXIT\n"
 )
 
 
