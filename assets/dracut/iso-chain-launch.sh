@@ -15,9 +15,22 @@ workspace=
 media_dir=
 media_mounted=
 resolver_temporary=
+failure_poweroff=
+
+# ADR 0038: read the opt-in before parse_arguments so a configuration failure is covered.
+set -f
+# shellcheck disable=SC2086 # Kernel command line is deliberately tokenized.
+for argument in $cmdline; do
+    [ "$argument" != iso_chain.failure_poweroff=1 ] || failure_poweroff=1
+done
+set +f
 
 fail() {
     printf '%s\n' "$1" >&2
+    if [ -n "$failure_poweroff" ]; then
+        printf 'ISO_CHAIN: failed stage=%s\n' "${1%%:*}" >&2
+        systemctl poweroff --force || true
+    fi
     exit 1
 }
 
@@ -326,6 +339,7 @@ parse_arguments() {
     lpar=''
     hostname=''
     hostname_seen=''
+    poweroff_seen=''
     mac=''
     address=''
     dns=''
@@ -367,6 +381,10 @@ parse_arguments() {
             [ -z "$hostname_seen" ] || return 1
             hostname_seen=1
             hostname=${argument#*=}
+            ;;
+        iso_chain.failure_poweroff=1)
+            [ -z "$poweroff_seen" ] || return 1
+            poweroff_seen=1
             ;;
         iso_chain.mac=*)
             [ -z "$mac" ] || return 1

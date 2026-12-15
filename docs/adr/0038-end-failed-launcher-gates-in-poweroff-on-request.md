@@ -23,7 +23,7 @@ tell that from a slow install (epic #169). Media built without an opt-in must no
 - **Direct power-off in `fail`.** The launcher scans its command line for that exact token before
   `parse_arguments`, so a `configuration` failure is covered when the token is present and well
   formed (value `1`). With it, `fail` prints the existing line, then
-  `ISO_CHAIN: failed stage=<stage>` (the text before the colon), runs `cleanup`, and runs
+  `ISO_CHAIN: failed stage=<stage>` (the text before the colon), and runs
   `systemctl poweroff --force`. If that returns, `fail` exits 1 and today's emergency target
   applies. The unit files are unchanged. The opt-in is on when any token equals
   `iso_chain.failure_poweroff=1` exactly; `parse_arguments` accepts that token once, so a repeat

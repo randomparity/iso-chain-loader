@@ -70,8 +70,7 @@ Steps:
 2. Confirm red.
 3. In the launcher set `failure_poweroff=` by scanning `$cmdline` once before `main`, accept
    `iso_chain.failure_poweroff=1` once in `parse_arguments` (a repeat returns 1), and change `fail`
-to print, then when enabled print the marker, call
-   `cleanup`, run `systemctl poweroff --force || :`, and `exit 1`.
+to print, then when enabled print the marker, run `systemctl poweroff --force || :`, and `exit 1`.
 4. Confirm green; commit.
 
 ## Task 3: Docs, proof
