@@ -73,6 +73,13 @@ An earlier round on the first commit (text mode, no `cmdline`, no trap) fixed th
   `8466dd4b`, `prefail` `e5eeb45d`. The raw logs, captures and disks stay private and are not
   committed.
 
+After the final review changed the power-off to `systemctl poweroff --force || :; echo o
+>/proc/sysrq-trigger`, the `guard` and `markerpost` arms ran again on media built from commit
+`0f8eed9c3edf4bb6aea8980a799d90c6970d03d1`, which carries that change. Each printed the marker
+once and powered off (7 min 30 s, console `27bdf998`; 31 min 56 s, console `320dc047`). The other
+arms above ran on `f5596d5`, whose code differs only by that token, an argument made
+keyword-only and tests.
+
 Earlier rounds on commits `8505580`, `d1ed8d2` and `1b5c4c2` reached the same classes while the
 design settled; only the final-commit arms above count as results.
 
