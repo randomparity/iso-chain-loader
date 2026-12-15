@@ -1682,6 +1682,72 @@ class ManifestV4Tests(unittest.TestCase):
         with self.assertRaisesRegex(iso_chain.ValidationError, "1 to 1,048,576 UTF-8 bytes"):
             iso_chain._operator_text("é" * (512 * 1024 - 1) + "xx\n", field)
 
+    def operator_data(self, text, **changes):
+        return rocky_manifest_data(
+            profiles={"rocky": dict(rocky_profile(), operator_kickstart=text)}, **changes
+        )
+
+    def test_failure_poweroff_refuses_an_operator_kickstart_that_declares_its_own_hook(self):
+        canary = "PRIVATE_OPERATOR_CANARY"
+        declared = (
+            "%onerror\n",
+            " \t%onerror --interpreter=/bin/sh\n",
+            "%onerror\tx\n",
+            '"%onerror"\n',
+            "'%onerror' --log=/tmp/x\n",
+            "\\\n%onerror\n",
+            "reboot\n%pre\ncat <<EOF\n%onerror\nEOF\n%end\n",
+        )
+        near_miss = (
+            "# %onerror\n",
+            "%onerrors\n",
+            "%onerror-x\n",
+            "%OnError\n",
+            "%on error\n",
+            "echo %onerror\n",
+            "reboot \\\n%onerror\n",
+            "%pre\n  # %onerror\n%end\n",
+        )
+        for text in declared:
+            with self.subTest(text=text):
+                with self.assertRaisesRegex(
+                    iso_chain.ValidationError, "must not declare %onerror when failure_poweroff"
+                ) as caught:
+                    self.load(self.operator_data(text + f"# {canary}\n", failure_poweroff=True))
+                self.assertNotIn(canary, str(caught.exception))
+                self.assertEqual(
+                    self.load(self.operator_data(text))[0].profile("rocky").operator_text,
+                    text,
+                )
+        for text in near_miss:
+            with self.subTest(text=text):
+                manifest = self.load(self.operator_data(text, failure_poweroff=True))[0]
+                self.assertEqual(manifest.profile("rocky").operator_text, text)
+
+    def test_failure_poweroff_refuses_kickstart_inclusion_it_cannot_inspect(self):
+        for text in ("%include /tmp/x.ks\n", "  %ksappend http://x/y\n", '"%include" /tmp/x\n'):
+            with self.subTest(text=text):
+                with self.assertRaisesRegex(
+                    iso_chain.ValidationError, "must not use %include or %ksappend"
+                ):
+                    self.load(self.operator_data(text, failure_poweroff=True))
+                self.load(self.operator_data(text))
+        self.load(self.operator_data("# %include x\n%includes\n", failure_poweroff=True))
+
+    def test_failure_poweroff_refusal_runs_before_any_external_command(self):
+        path = self.root / "manifest.json"
+        path.write_text(json.dumps(self.operator_data("%onerror\n%end\n", failure_poweroff=True)))
+        with (
+            mock.patch("scripts.iso_chain.subprocess.run") as run,
+            mock.patch("scripts.iso_chain.subprocess.Popen") as popen,
+            mock.patch.object(sys, "argv", ["iso_chain", "validate-config", "--config", str(path)]),
+            contextlib.redirect_stderr(io.StringIO()) as stderr,
+        ):
+            self.assertEqual(iso_chain.main(), 2)
+        run.assert_not_called()
+        popen.assert_not_called()
+        self.assertIn("must not declare %onerror", stderr.getvalue())
+
     def test_operator_fields_belong_to_their_distributions(self):
         fedora = manifest_data()["profiles"]["fedora"]
         text = "text\n"
@@ -2878,11 +2944,28 @@ SUDOERS_DROP_IN = (
 )
 
 
+EXPECTED_FAILURE_HOOK = (
+    "%onerror --interpreter=/bin/sh\n"
+    "# ADR 0039: the installer failed; print ADR 0038's marker and power off.\n"
+    "printf '\\nISO_CHAIN: failed stage=installer\\n' >/dev/console\n"
+    "systemctl poweroff --force\n"
+    "%end\n"
+)
+
+
 class RockyKickstartTests(unittest.TestCase):
     def render(self, keys=(KEY,), **changes):
         data = rocky_manifest_data(ssh_authorized_keys=list(keys), login_user="core", **changes)
         manifest, _, _ = iso_chain.load_manifest_bytes(json.dumps(data).encode())
         return iso_chain._kickstart(manifest, "rocky").decode()
+
+    def test_failure_poweroff_appends_one_fixed_hook_and_nothing_else(self):
+        plain = self.render()
+        armed = self.render(failure_poweroff=True)
+        self.assertNotIn("%onerror", plain)
+        self.assertEqual(armed, plain + EXPECTED_FAILURE_HOOK)
+        self.assertEqual(armed.count("%onerror"), 1)
+        self.assertEqual(armed.count("--erroronfail"), plain.count("--erroronfail"))
 
     def test_custom_install_settings(self):
         settings = install_data(
@@ -3122,6 +3205,37 @@ class OperatorKickstartTests(unittest.TestCase):
         self.assertNotIn(" of=", check)
         self.assertEqual(iso_chain._operator_kickstart(text), composed.encode())
 
+    def test_failure_poweroff_adds_the_hook_after_the_marker_only_when_set(self):
+        text = "%pre\necho operator\n%end\n"
+        plain = iso_chain._operator_kickstart(text)
+        self.assertEqual(iso_chain._operator_kickstart(text, False), plain)
+        self.assertNotIn(b"%onerror", plain)
+        self.assertEqual(
+            iso_chain._operator_kickstart(text, True),
+            plain + EXPECTED_FAILURE_HOOK.encode(),
+        )
+        with self.assertRaisesRegex(iso_chain.ValidationError, "^composed Kickstart exceeds"):
+            overhead = len(iso_chain._operator_kickstart("\n", True)) - 1
+            iso_chain._operator_kickstart("x" * (1024 * 1024 - overhead) + "\n", True)
+
+    def test_media_carries_the_hook_for_each_operator_distribution(self):
+        for name, factory, profile in (
+            ("fedora", manifest_data, dict(manifest_data()["profiles"]["fedora"])),
+            ("rocky", rocky_manifest_data, rocky_profile()),
+            ("rhel", rhel_manifest_data, rhel_profile()),
+        ):
+            profile.pop("kickstart", None)
+            for armed in (False, True):
+                data = factory(
+                    profiles={name: dict(profile, operator_kickstart="reboot\n")},
+                    **({"failure_poweroff": True} if armed else {}),
+                )
+                manifest, _, _ = iso_chain.load_manifest_bytes(json.dumps(data).encode())
+                artifact, rendered = iso_chain._profile_kickstart(manifest, name)
+                with self.subTest(distribution=name, armed=armed):
+                    self.assertEqual(rendered.endswith(EXPECTED_FAILURE_HOOK.encode()), armed)
+                    self.assertEqual(artifact.sha256, hashlib.sha256(rendered).hexdigest())
+
     def test_composed_size_is_bounded(self):
         overhead = len(iso_chain._operator_kickstart("\n")) - 1
         text = "x" * (1024 * 1024 - overhead - 1) + "\n"
@@ -3138,6 +3252,14 @@ class RhelKickstartTests(unittest.TestCase):
         data = factory(ssh_authorized_keys=list(keys), login_user="core", **changes)
         manifest, _, _ = iso_chain.load_manifest_bytes(json.dumps(data).encode())
         return iso_chain._kickstart(manifest, distribution).decode()
+
+    def test_failure_poweroff_appends_one_fixed_hook_and_nothing_else(self):
+        for factory, distribution in ((rhel_manifest_data, "rhel"), (rocky_manifest_data, "rocky")):
+            plain = self.render(factory, distribution)
+            armed = self.render(factory, distribution, failure_poweroff=True)
+            with self.subTest(distribution=distribution):
+                self.assertNotIn("%onerror", plain)
+                self.assertEqual(armed, plain + EXPECTED_FAILURE_HOOK)
 
     def test_template_matches_rockys_apart_from_its_header_and_volume_group(self):
         def split(text):
@@ -4015,6 +4137,11 @@ class InstallTests(unittest.TestCase):
             self.assertIn(expected, content)
         for forbidden in ("http://", "https://", "ssh-rsa", "password=", ">/dev/hvc0"):
             self.assertNotIn(forbidden, content)
+
+    def test_fixed_fedora_fixtures_carry_no_failure_hook(self):
+        for name in ("power9", "powervm"):
+            text = Path(f"assets/kickstart/fedora-44-{name}.ks").read_text()
+            self.assertNotIn("%onerror", text)
 
     def test_powervm_kickstart_differs_from_the_reference_only_in_its_disk(self):
         reference = Path("assets/kickstart/fedora-44-power9.ks").read_text()
@@ -6496,6 +6623,21 @@ class FedoraInstallEvidenceTests(unittest.TestCase):
             ),
         )
 
+    def test_rejects_an_installer_failure_marker_in_either_console(self):
+        marker = "ISO_CHAIN: failed stage=installer"
+        for name in ("install-console.log", "boot-console.log"):
+            original = self.paths[name].read_text()
+            self.paths[name].write_text(original + f"{marker}\n")
+            self.refresh_record_digests()
+            with (
+                self.subTest(console=name),
+                self.assertRaisesRegex(
+                    iso_chain.ValidationError, "^console log contains failure evidence$"
+                ),
+            ):
+                self.verify()
+            self.paths[name].write_text(original)
+
     def test_rejects_installer_kickstart_from_another_label(self):
         console = self.paths["install-console.log"].read_text()
         label = iso_chain._volume_id(self.manifest_digest)
@@ -6899,6 +7041,22 @@ class RockyInstallEvidenceTests(unittest.TestCase):
             self.write_result()
             with self.subTest(field=field):
                 self.rejects("process result")
+
+    def test_rejects_an_installer_failure_marker_in_either_console(self):
+        marker = "ISO_CHAIN: failed stage=installer"
+        for name, lines in (
+            ("install-console.log", [*self.install_lines[:-1], marker, self.install_lines[-1]]),
+            ("boot-console.log", [*self.boot_lines[:2], marker, *self.boot_lines[2:]]),
+        ):
+            self.paths[name].write_text("\n".join(lines) + "\n")
+            with self.subTest(console=name):
+                self.rejects("console log contains failure evidence")
+
+    def test_rejects_a_marker_that_ends_in_a_power_off(self):
+        lines = [*self.install_lines[:-1], "ISO_CHAIN: failed stage=installer"]
+        lines.append("[ 4000.000000] reboot: Power down")
+        self.paths["install-console.log"].write_text("\n".join(lines) + "\n")
+        self.rejects("failure evidence")
 
     def test_rejects_a_power_off_or_missing_reboot(self):
         restart = self.install_lines[-1]
