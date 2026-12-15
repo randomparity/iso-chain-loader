@@ -46,7 +46,8 @@ tell that from a slow install (epic #169). Media built without an opt-in must no
   build the initramfs from the same commit.
 - `systemctl poweroff --force` skips unit shutdown, which is safe: the launcher mounts the media
   read-only and writes only memory-backed initramfs files.
-- The argument adds 28 bytes to the 2,048-byte command line; the bound check still runs.
+- The argument adds 29 bytes with its separator to the 2,048-byte command line; the bound check
+  still runs.
 - Native PowerVM behavior of the power-off is unproven (#6).
 
 ## Considered & rejected
