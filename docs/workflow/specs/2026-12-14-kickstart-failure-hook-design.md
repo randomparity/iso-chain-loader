@@ -52,7 +52,7 @@ edit operator text (ADR 0034).
   `_arm_scripts` inserts one trap line after each tool-owned `set -eu`: the guard's `%pre`, the
   derived `%post` and the completion marker.
 - **Stage.** One stage name, `installer`: `%onerror` cannot name the failing section.
-- **Power-off.** `systemctl poweroff --force`, then `echo o >/proc/sysrq-trigger`: a run of the
+- **Power-off.** `systemctl poweroff --force || :`, then `echo o >/proc/sysrq-trigger`: a run of the
   completion marker's trap showed `systemctl` ignoring a power-off inside the `%post` chroot.
 - **Operator display mode.** The block's trailing `cmdline` overrides an operator `text`
   (measured: see the experiment record); `graphical` and `vnc` are unmeasured, and the operator's
@@ -90,8 +90,9 @@ edit operator text (ADR 0034).
 2. Invariants: default media and digests unchanged; the marker is never printed on success; a
    hook that cannot power off leaves today's behavior.
 3. Accepted: failure classes that never reach the hook, listed in the guide, stay as today
-   (Kickstart syntax errors, an operator `%pre` failure, Fedora's fixed fixtures, hangs without an
-   error, failures before Anaconda starts or after it hands off the installed system).
+   (Kickstart syntax errors, an operator `%pre` or `%post` `--erroronfail` failure, Fedora's
+   fixed fixtures, hangs without an error, failures before Anaconda starts or after it hands off
+   the installed system).
 4. Covered elsewhere: Ubuntu `error-commands` (#175); native PowerVM (#6); RHEL install proof
    (#97).
 

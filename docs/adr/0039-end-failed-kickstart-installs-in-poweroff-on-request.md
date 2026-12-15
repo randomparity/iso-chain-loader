@@ -30,7 +30,7 @@ fixed `%onerror` section present, found where Anaconda's own hook does and does 
   Kickstart (Fedora, Rocky, RHEL) ends after the completion marker with, a fixed block: the
   `cmdline` command, then `%onerror --interpreter=/bin/sh` printing
   `ISO_CHAIN: failed stage=installer` to the console and powering off with
-  `systemctl poweroff --force; echo o >/proc/sysrq-trigger`. The second command exists because
+  `systemctl poweroff --force || :; echo o >/proc/sysrq-trigger`. The second command exists because
   `systemctl` ignores a power-off inside the `%post` chroot ("Running in chroot, ignoring command");
   the kernel's sysrq power-off does not sync, which a failed install does not need.
   `cmdline` comes last, so it overrides an operator `text` (measured); `graphical` and `vnc` are
@@ -51,8 +51,9 @@ fixed `%onerror` section present, found where Anaconda's own hook does and does 
   error names the field and rule and never the file's text. An inclusion's content is unknown at
   build, so its refusal keeps the hook's reach decidable; there is no merge or override.
 - **Verifier.** The install verifiers shared through `_install_evidence` (Fedora, Rocky, Ubuntu)
-  refuse the marker anywhere in the install or boot console; the launcher-window check already
-  does. RHEL gains it with its verifier (#97).
+  refuse the marker anywhere in the install or boot console; the launcher log check already
+  scans the install console, so the boot console is the new coverage.
+  RHEL gains it with its verifier (#97).
 - **Fixed Fedora fixtures.** `fedora-44-power9.ks` and `fedora-44-powervm.ks` are unchanged and
   carry no hook; media built from them with the opt-in gets the launcher half only.
 - **Ubuntu.** `error-commands` and operator user data belong to #175.

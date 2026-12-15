@@ -236,7 +236,7 @@ stages end in power-off on pSeries/POWER9; native PowerVM is unproven.
 With the same setting ([ADR 0039](../adr/0039-end-failed-kickstart-installs-in-poweroff-on-request.md)),
 derived Rocky and RHEL Kickstart and composed operator Kickstart (Fedora, Rocky, RHEL) end with the
 `cmdline` command and a fixed `%onerror` section that prints `ISO_CHAIN: failed stage=installer`
-and powers the guest off (`systemctl poweroff --force`, then the kernel's sysrq power-off for the
+and powers the guest off (`systemctl poweroff --force || :`, then the kernel's sysrq power-off for the
 `%post` chroot, where `systemctl` ignores it); the tool-owned `%pre` blank-disk guard, the derived `%post`
 and the completion marker end the same way through an `EXIT` trap, because Anaconda never runs
 `%onerror` after a failing `%pre` or `%post --erroronfail`. `cmdline` makes Anaconda fail instead of
@@ -252,9 +252,10 @@ setting nothing changes.
 | Failure | Marker and power-off | Observed on |
 | --- | --- | --- |
 | Blank-disk guard fails (derived or operator media) | Yes, `EXIT` trap | Rocky 9.8, QEMU |
-| Tool-owned `%post` or completion marker fails | Yes, `EXIT` trap | Rocky 9.8, QEMU |
+| Tool-owned completion-marker `%post` fails | Yes, `EXIT` trap | Rocky 9.8, QEMU |
+| Derived network `%post` fails | Yes, `EXIT` trap | Not run |
 | Missing package, incomplete storage layout | Yes, `%onerror` under `cmdline` | Rocky 9.8, QEMU |
-| Operator `%pre` or `%post --erroronfail` fails | No: Anaconda waits for a keypress or shows a traceback | Rocky 9.8, QEMU |
+| Operator `%pre --erroronfail` or `%post --erroronfail` fails | No: Anaconda waits for a keypress or shows a traceback | Rocky 9.8, QEMU |
 | Kickstart syntax error | No: traceback, no exit | Rocky 9.8, QEMU |
 | Fedora 44 fixed fixtures (`fedora-44-power9.ks`, `fedora-44-powervm.ks`) | No: unchanged, no hook | Not run |
 | Fedora and RHEL operator media | Same text as Rocky; Anaconda behavior unproven | Not run |

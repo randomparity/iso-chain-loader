@@ -82,7 +82,8 @@ HMC/VIOS orchestration belongs to #6; firmware security and native PowerVM proof
   RHEL and operator Kickstart (Fedora, Rocky, RHEL) with it also select `cmdline` and carry a fixed
   `%onerror` marker and power-off, and the blank-disk guard ends in the same marker; the build
   refuses an operator Kickstart line that starts `%onerror`, `%include` or `%ksappend`. Fedora's
-  two fixed fixtures, Kickstart syntax errors and operator `%pre` failures stay uncovered
+  two fixed fixtures, Kickstart syntax errors and operator `%pre --erroronfail` and
+  `%post --erroronfail` failures stay uncovered
   ([ADR 0039](docs/adr/0039-end-failed-kickstart-installs-in-poweroff-on-request.md),
   [QEMU proof](docs/experiments/2026-12-14-kickstart-failure-hook.md)).
 - Keep manifests, media, source trees, logs, access logs, disk hashes and packet captures private:

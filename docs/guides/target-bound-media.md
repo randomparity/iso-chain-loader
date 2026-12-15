@@ -47,8 +47,8 @@ a failed launcher gate then prints `ISO_CHAIN: failed stage=<stage>` and powers 
 instead of waiting in the emergency shell. The digest binds it, the shared block cannot carry it,
 and without it behavior and digests are unchanged
 ([ADR 0038](../adr/0038-end-failed-launcher-gates-in-poweroff-on-request.md)); Rocky and RHEL
-Kickstart, derived or operator-supplied, and Fedora operator Kickstart then end a failed install
-the same way ([ADR 0039](../adr/0039-end-failed-kickstart-installs-in-poweroff-on-request.md)). The Rocky, RHEL
+Kickstart, derived or operator-supplied, and Fedora operator Kickstart then end the covered failure
+classes of an install the same way ([ADR 0039](../adr/0039-end-failed-kickstart-installs-in-poweroff-on-request.md)). The Rocky, RHEL
 and Ubuntu profiles apply them, as their unattended installs
 ([Rocky](rocky.md#unattended-installation), [RHEL](rhel.md#unattended-installation),
 [Ubuntu](ubuntu.md#unattended-installation)) describe, so `build` and
