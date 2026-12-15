@@ -33,7 +33,8 @@ fixed `%onerror` section present, found where Anaconda's own hook does and does 
   `systemctl poweroff --force; echo o >/proc/sysrq-trigger`. The second command exists because
   `systemctl` ignores a power-off inside the `%post` chroot ("Running in chroot, ignoring command");
   the kernel's sysrq power-off does not sync, which a failed install does not need.
-  `cmdline` comes last, so it overrides an operator `text`, `graphical` or `vnc`. The stage is
+  `cmdline` comes last, so it overrides an operator `text` (measured); `graphical` and `vnc` are
+  unmeasured. The stage is
   always `installer`: `%onerror` cannot name the failing section.
 - **Script traps.** With the opt-in, each tool-owned script (the blank-disk guard of ADR 0018, the
   derived `%post`, the completion marker of ADR 0021) gets one `EXIT` trap, after its `set -eu`,

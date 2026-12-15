@@ -54,9 +54,9 @@ edit operator text (ADR 0034).
 - **Stage.** One stage name, `installer`: `%onerror` cannot name the failing section.
 - **Power-off.** `systemctl poweroff --force`, then `echo o >/proc/sysrq-trigger`: a run of the
   completion marker's trap showed `systemctl` ignoring a power-off inside the `%post` chroot.
-- **Operator display mode.** The block's trailing `cmdline` overrides an operator `text`,
-  `graphical` or `vnc`; the operator's other commands are unchanged. Measured, not assumed: see
-  the experiment record.
+- **Operator display mode.** The block's trailing `cmdline` overrides an operator `text`
+  (measured: see the experiment record); `graphical` and `vnc` are unmeasured, and the operator's
+  other commands are unchanged.
 - **Detection rule.** Each physical line (split on LF; the operator-text grammar already refuses
   CR and the other separators) is stripped and read with `shlex.split(comments=True)`, as
   pykickstart reads a section or inclusion line; it matches when the first word is exactly

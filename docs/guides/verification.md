@@ -240,7 +240,8 @@ and powers the guest off (`systemctl poweroff --force`, then the kernel's sysrq 
 `%post` chroot, where `systemctl` ignores it); the tool-owned `%pre` blank-disk guard, the derived `%post`
 and the completion marker end the same way through an `EXIT` trap, because Anaconda never runs
 `%onerror` after a failing `%pre` or `%post --erroronfail`. `cmdline` makes Anaconda fail instead of
-asking, and it overrides an operator `text`, `graphical` or `vnc`. The stage is always `installer`.
+asking, and it overrides an operator `text`; `graphical` and `vnc` were not run. The stage is always
+`installer`.
 
 With the setting, `build` and `validate-config` refuse an operator Kickstart with a line that
 starts `%onerror`, `%include` or `%ksappend`, read as pykickstart reads a line (quoted or commented
