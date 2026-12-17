@@ -14,9 +14,8 @@ system keeps it or tells the collector to look.
   four-label `hostname` that differs from `lpar`. Read `/etc/hostname` read-only from each disk as
   its run left it: Fedora after `install-fedora`'s boot, openSUSE after the installer exits, from
   the default btrfs subvolume.
-- Fedora uses the unchanged fixture, `install-fedora` and its verifier. openSUSE installs twice from
-  one ISO: interactively, as the profile supports, and under AutoYaST, where the test server offers
-  a private `autoinst.xml` that linuxrc reads by itself and that sets no host name or network.
+- Fedora uses the unchanged fixture, `install-fedora` and its verifier. openSUSE installs
+  interactively, as the profile supports, with a persistent disk and the host name left untouched.
 - Both distributions use a recorded procedure, not a verifier check. Fedora's installed console has
   no login prompt; its one candidate line, systemd's `Hostname set to <...>`, is printed by the
   initramfs from a copy made at install time. The run must show the line only before
@@ -33,8 +32,8 @@ fixture edits, RHEL (#97) and native PowerVM.
   btrfs-progs; QEMU pSeries/POWER9 with TCG.
 - **Invariants:** the disk image is not modified; a wrong, short or missing name is recorded as
   measured; private inputs stay out of the repository.
-- **Accepted:** an operator can edit the name in YaST, so the interactive arm leaves it untouched.
-  One run per arm, as in #170.
+- **Accepted:** an operator can edit the name in YaST; the check then compares that choice with the
+  manifest and fails. One run per arm, as in #170.
 - **Covered elsewhere:** Rocky and Ubuntu names (#170 record); installer arguments (launcher harness
   and unit tests).
 
