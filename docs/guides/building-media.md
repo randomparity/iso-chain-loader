@@ -64,9 +64,12 @@ python scripts/iso_chain.py validate-config --target examples/target.json --base
 ```
 
 Copy the matching example into private storage (`umask 077`). Replace `lpar`, the MAC, address,
-routes, DNS and `source` with your declared target and source values. For keyed modes replace
-`login_user` and `ssh_authorized_keys`; the pair must remain together. The documentation-only
-network values are not a recommended network configuration.
+routes, DNS and `source` with your declared target and source values. The optional `hostname`,
+a lower-case DNS name of at most 64 characters, replaces `lpar` as the installed host name; add it
+only to non-operator media, because operator-file media refuses it
+([ADR 0036](../adr/0036-accept-an-installed-host-name-separate-from-the-partition-name.md)).
+For keyed modes replace `login_user` and `ssh_authorized_keys`; the pair must remain together.
+The documentation-only network values are not a recommended network configuration.
 
 Run the matching `prepare-*` sequence ([Fedora](fedora.md#prepare-the-profile),
 [Rocky](rocky.md#prepare-the-profile), [RHEL](rhel.md#prepare-the-profile),
