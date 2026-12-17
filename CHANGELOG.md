@@ -7,7 +7,7 @@ marked unreleased until the maintainer tags it.
 
 ## 0.1.0 (unreleased)
 
-The first version. No tag or release exists yet, so pin a commit until one does.
+The first version.
 
 | Contract | Supported | Use |
 | --- | --- | --- |

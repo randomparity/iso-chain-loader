@@ -100,9 +100,10 @@ python3 -m venv "$HOME/iso-chain"
 `just build-wheel` packages the committed tree, not uncommitted edits. In the guides, replace
 `scripts/iso_chain.py`, and the Python command before it if there is one, with the installed
 `iso-chain`. `container-build` and `container-prepare-initramfs` mount a checkout in the container,
-so an installed copy refuses them.
-The guides, examples and container definitions are not in the wheel. The Fedora Kickstart files that
-the guides name below `assets/` are; this prints the installed directory:
+so an installed copy refuses them. Guide commands that start the script inside a container image
+also need a checkout; on a host that has `xorriso`, run the installed command directly instead. The
+guides, examples and container definitions are not in the wheel. The Fedora Kickstart files that the
+guides name below `assets/` are; this prints the installed directory:
 
 ```sh
 "$HOME/iso-chain/bin/python" -c 'from iso_chain_loader import iso_chain; print(iso_chain.ASSETS)'
@@ -171,8 +172,9 @@ system. The local checks and continuous integration workflow do not build or
 validate bootable media.
 
 To prepare a release, replace `(unreleased)` in the first [changelog](CHANGELOG.md) section with the
-date, merge that change, and run `just build-wheel DIR` on the merged commit. The maintainer then
-tags the commit `vX.Y.Z` and attaches the wheel to the GitHub release
+date, merge that change, and run `just build-wheel DIR` on the merged commit. The first release also
+replaces the statement in [Install](#install) that none is published. The maintainer then tags the
+commit `vX.Y.Z` and attaches the wheel to the GitHub release
 ([ADR 0043](docs/adr/0043-package-the-cli-as-an-installable-wheel.md)).
 
 Fedora installer launcher
