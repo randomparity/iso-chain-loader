@@ -60,7 +60,7 @@ does not install the additional tools below.
 | Prepare installer sources | Download the profile's release inputs and verify its signing key/signature as described in its distribution guide's [Verify the release](docs/guides/fedora.md#verify-the-release) section (`curl`, `gpg`/`gpgv`, checksum tools). Fedora, Rocky, RHEL, and Ubuntu ISO extraction needs `xorriso`; openSUSE uses signed tree checksums. Preparation produces profile pins, not a complete mirror. |
 | Validate source pins | Python 3.12 or later, a private manifest, and access to its declared source (including system CA trust for HTTPS). `validate-external-source` uses the Python standard library. |
 | Run QEMU proofs | A Linux host with `qemu-system-ppc64` and `qemu-img`, prepared media/source, private capture storage, and enough guest RAM and disk for the chosen profile. The documented run commands do not run on macOS. Packet verification needs `tcpdump`; follow each sequence's capture/filter and disk-hash steps in [verification](docs/guides/verification.md). |
-| Contribute and check docs/code | Python 3.12 or later, `just` ≥1.57, uv 0.12.12 or a compatible release, and Git; `just setup` installs hash-locked development tools and the hook. No ISO build tools are needed for these checks. |
+| Contribute and check docs/code | Python 3.12 or later, `just` ≥1.57, uv 0.12.12 or a compatible release, and Git; `just setup` installs hash-locked development tools and the hook. On Debian and Ubuntu the system Python also needs the `python3-venv` package. No ISO build tools are needed for these checks. |
 
 Keep manifests, media, source trees, and evidence in private storage (`umask 077`), using fresh
 output paths. The [worked sequences](docs/guides/) retain their signature checks, unpinned-runtime qualifications,
@@ -88,12 +88,14 @@ Install
 
 The CLI can be installed as a wheel that carries the templates it needs, so a build host needs
 Python 3.12 or later and no checkout. No release is published yet: build the wheel from a checkout,
-where `just setup` has run, and install it on the build host.
+where `just setup` has run, and install it on the build host. Replace `VERSION` with the version in
+the file name that `just build-wheel` prints. On Debian and Ubuntu the system Python also needs the
+`python3-venv` package.
 
 ```sh
 just build-wheel dist
 python3 -m venv "$HOME/iso-chain"
-"$HOME/iso-chain/bin/python" -m pip install --no-index dist/iso_chain_loader-0.1.0-py3-none-any.whl
+"$HOME/iso-chain/bin/python" -m pip install --no-index dist/iso_chain_loader-VERSION-py3-none-any.whl
 "$HOME/iso-chain/bin/iso-chain" --help
 ```
 

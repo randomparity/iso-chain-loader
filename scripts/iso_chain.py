@@ -4628,8 +4628,9 @@ DESCRIBE_PREREQUISITES = (
         (
             (
                 "Python 3.12 or later, just ≥1.57, uv 0.12.12 or a compatible release, and Git; "
-                "just setup installs hash-locked development tools and the hook. No ISO build "
-                "tools are needed for these checks."
+                "just setup installs hash-locked development tools and the hook. On Debian and "
+                "Ubuntu the system Python also needs the python3-venv package. No ISO build tools "
+                "are needed for these checks."
             ),
         ),
         (),
