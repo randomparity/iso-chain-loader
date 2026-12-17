@@ -217,6 +217,7 @@ setting a failed gate prints its own `<stage>: failed` line and waits in the eme
 | `network` | Static IPv4 or resolver setup failed |
 | `memory` | The profile's memory or run-space checks failed |
 | `disk` | The controller, disk count or blank-disk guard failed |
+| `installer-command-line` | The installer's kernel command line exceeds the 2,048-byte PowerPC limit ([ADR 0042](../adr/0042-bound-the-installer-command-line-at-build-and-launch.md)) |
 | `kexec-load` | Loading the installer kernel failed |
 | `launcher` | Media, download, digest or `kexec` execution failed |
 

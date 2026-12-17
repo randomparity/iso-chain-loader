@@ -5,6 +5,9 @@
 Accepted. Complements [ADR 0021](0021-require-a-completion-marker-on-keyed-media.md): that
 marker proves success; this decision gives a launcher failure one observable end.
 
+> **Amended by [ADR 0042](0042-bound-the-installer-command-line-at-build-and-launch.md)**
+> (2026-12-17): the covered stages also include `installer-command-line`.
+
 ## Context
 
 A failed launcher gate prints one line and exits 1; `OnFailure=emergency.target` then waits in the

@@ -4,6 +4,9 @@
 
 Accepted
 
+> **Amended by [ADR 0042](0042-bound-the-installer-command-line-at-build-and-launch.md)**
+> (2026-12-17): the installer command line is now bounded at build and at launch.
+
 ## Context
 
 `lpar` identifies a partition: lower-case, at most 32 characters, no dots. The build also renders it

@@ -88,8 +88,8 @@ Steps:
 ## Task 3: Documentation and proof
 
 Files: the Status sections of `docs/adr/0036-*` and `docs/adr/0038-*` (one note each, the only edit
-a merged ADR permits), `docs/guides/verification.md` (stage table), `docs/guides/rhel.md` (why a
-long source is refused), `AGENTS.md` (bound), `docs/experiments/` record,
+a merged ADR permits), `docs/guides/verification.md` (stage table), `docs/guides/sources.md` (why
+a long source is refused), `AGENTS.md` (bound), `docs/experiments/` record,
 `.secrets.baseline` only if covered lines move.
 
 Verification:
@@ -100,8 +100,8 @@ Verification:
 
 Steps:
 
-1. Edit the documents; run `just check`; commit. Finish branch review before the proof, so the media
-   come from the final source commit.
+1. Edit the documents; run `just check`; commit. If branch review later changes `scripts/` or
+   `assets/`, run step 2 again, so the media come from the final source commit.
 2. Follow `docs/guides/rocky.md`: prepare the initramfs, build keyed media, `install-rocky`, then
    `verify-rocky-install-evidence`, all from that commit and in a fresh private directory.
 3. Write the record, run `just check-markdown`, commit, and stop every started process.

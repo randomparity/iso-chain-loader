@@ -35,8 +35,11 @@ HMC/VIOS orchestration belongs to #6; firmware security and native PowerVM proof
   limits for artifacts, metadata, Kickstart, logs and captures.
 - Verify exact artifact sizes and SHA-256 values before use. Preserve signed source anchors,
   digest-checked ISO-carried installer content and profile-specific handoff restrictions.
-  Keep kernel arguments under 2,048 bytes and GRUB entries under 1,024 bytes, using top-level
-  argument variables for PowerVM CAS replay.
+  Keep the launcher's and the installer's kernel command lines within 2,048 bytes including the
+  final NUL, checked at build and, for the installer's, again before `kexec`; a change to a launcher
+  command-line function changes its Python mirror
+  ([ADR 0042](docs/adr/0042-bound-the-installer-command-line-at-build-and-launch.md)). Keep GRUB
+  entries under 1,024 bytes, using top-level argument variables for PowerVM CAS replay.
 - Preserve no-replace/no-symlink publication: real regular inputs, exclusive output creation,
   no existing destination, hard-link media publication and portable no-replace directory rename
   ([ADR 0010](docs/adr/0010-portable-no-replace-publication.md)).
