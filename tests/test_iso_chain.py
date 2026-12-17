@@ -506,6 +506,34 @@ class TargetRequestTests(unittest.TestCase):
         manifest, _, _ = self.compose(target_request())
         self.assertEqual(manifest.source, ftp_source(location="192.0.2.2"))
 
+    def test_refuses_root_as_the_login_user(self):
+        canary = "ssh-ed25519 AAAA private-canary"
+        for profile in ("rocky-9.8", "ubuntu-26.04.1"):
+            request = target_request(
+                profile=profile, ssh_authorized_keys=[canary], login_user="root"
+            )
+            with (
+                self.subTest(profile=profile),
+                self.assertRaisesRegex(iso_chain.ValidationError, "login_user") as caught,
+            ):
+                self.compose(request)
+            self.assertNotIn("private-canary", str(caught.exception))
+        for preset in ("rocky-9.8-minimal", "ubuntu-26.04.1-server"):
+            requests = (
+                (self.v2(preset={"id": preset, "revision": 1}, login_user="root"), None),
+                (
+                    self.v2(preset={"id": preset, "revision": 1}),
+                    {"format": "iso-chain-block-v1", "login_user": "root"},
+                ),
+            )
+            for request, block in requests:
+                with (
+                    self.subTest(preset=preset, block=block),
+                    self.assertRaisesRegex(iso_chain.ValidationError, "login_user") as caught,
+                ):
+                    self.compose_v2(request, block)
+                self.assertNotIn("private-canary", str(caught.exception))
+
     def test_accepts_maximal_escaped_request(self):
         keys = ["\U0001f600" * iso_chain.MAX_KEY_LENGTH] * iso_chain.MAX_KEYS
         manifest, _, _ = self.compose(target_request(ssh_authorized_keys=keys, login_user="core"))
@@ -2271,6 +2299,26 @@ class BuildTests(unittest.TestCase):
             self.assertNotIn(opaque, str(caught.exception))
             self.assertNotIn("sys-r1-", str(caught.exception))
 
+    def test_refuses_root_as_the_login_user_before_any_external_command(self):
+        canary = "ssh-ed25519 AAAA private-canary"
+        for factory in (rocky_manifest_data, rhel_manifest_data, ubuntu_manifest_data):
+            for admin in ({}, {"login_admin": True}):
+                self.config.write_text(
+                    json.dumps(factory(ssh_authorized_keys=[canary], login_user="root", **admin))
+                )
+                with (
+                    self.subTest(factory=factory.__name__, admin=admin),
+                    mock.patch("scripts.iso_chain.subprocess.run") as run,
+                    mock.patch("scripts.iso_chain.subprocess.Popen") as popen,
+                    self.assertRaisesRegex(
+                        iso_chain.ValidationError, "manifest login_user: must not be root"
+                    ) as caught,
+                ):
+                    iso_chain.build_iso(self.args())
+                run.assert_not_called()
+                popen.assert_not_called()
+                self.assertNotIn("private-canary", str(caught.exception))
+
     def test_rocky_login_values_stage_and_bind_a_derived_kickstart(self):
         data = rocky_manifest_data(ssh_authorized_keys=[KEY], login_user="core")
         self.config.write_text(json.dumps(data))
@@ -3601,9 +3649,8 @@ class UbuntuUserDataTests(unittest.TestCase):
 
     def test_refuses_root_as_the_login_user(self):
         data = ubuntu_manifest_data(ssh_authorized_keys=[KEY], login_user="root")
-        manifest, _, _ = iso_chain.load_manifest_bytes(json.dumps(data).encode())
         with self.assertRaisesRegex(iso_chain.ValidationError, "manifest login_user"):
-            iso_chain._ubuntu_user_data(manifest)
+            iso_chain.load_manifest_bytes(json.dumps(data).encode())
 
     def test_rendering_is_deterministic_and_bound_to_login_values(self):
         self.assertEqual(self.render(), self.render())
