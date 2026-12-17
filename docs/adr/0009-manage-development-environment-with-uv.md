@@ -4,6 +4,10 @@
 
 Accepted
 
+> **Amended by [ADR 0043](0043-package-the-cli-as-an-installable-wheel.md)** (2026-12-17): the
+> repository now has a `[project]` table and builds a wheel, and development uses Python 3.12. uv
+> project mode (`uv sync`, `uv.lock`) stays rejected.
+
 ## Context
 
 ADR 0002 locks the development tools in `requirements-dev.lock` and installs them with pip
