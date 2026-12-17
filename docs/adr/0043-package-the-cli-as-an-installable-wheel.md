@@ -31,7 +31,8 @@ script alone does not work.
 - **Backend.** setuptools, pinned exactly in `[build-system]` and by hash in
   `requirements-dev.lock`. `just build-wheel DIR` builds committed content with that installed copy.
 - **Version.** `project.version` is the only version. A contract is a request, block, manifest,
-  result, report or description format, a command, option or exit status, or a console marker.
+  producer result, report, description, evidence record or run result format, a command, option or
+  exit status, or a console marker.
   Before 1.0.0 a change that breaks a consumer of a contract raises the minor version and any other
   release raises the patch version; from 1.0.0, semantic versioning applies. The first change after
   a tag that needs a changelog entry raises the version.

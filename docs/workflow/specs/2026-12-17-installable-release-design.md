@@ -23,7 +23,8 @@ the checkout and uses syntax that only 3.14 parses.
    installed copy and `python scripts/iso_chain.py` in a checkout.
 6. The suite passes on CPython 3.12 and 3.14; CI runs both on Linux and macOS.
 7. The first `CHANGELOG.md` section is the version in `pyproject.toml`, and its table names the
-   manifest version and each `iso-chain-*-vN` format that the script defines.
+   manifest version, each `iso-chain-*-vN` format that the script defines, and the version 1
+   evidence record and run result.
 8. `[build-system]` and `requirements-dev.in` pin the same setuptools version, hash-locked in
    `requirements-dev.lock`. `project.dependencies` is absent.
 9. Documentation states the 3.12 floor, how to build and install the wheel, the version rule and
@@ -42,8 +43,8 @@ dependencies.
 
 1. Actors and deployments: a consumer's build host with Python 3.12 or later and pip or uv; the
    maintainer building a wheel after `just setup`; contributors and CI on Linux and macOS.
-2. Invariants: media built by an installed copy and by a checkout of the same version are
-   identical; runtime stays standard library only; the launcher script stays executable.
+2. Invariants: an installed copy uses the same asset bytes and owner-execute bits as a checkout of
+   the same version; runtime stays standard library only.
 3. Accepted: wheels from different untagged commits share a version, because nothing is published
    yet; a wheel is not byte-reproducible, because consumers pin the published file; Python versions
    other than 3.12 and 3.14 are not tested in CI; zip-imported copies are unsupported, because

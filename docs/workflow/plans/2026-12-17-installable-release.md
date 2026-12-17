@@ -159,12 +159,13 @@ Verification:
 Steps:
 
 1. Add the changelog test: the first second-level heading starts with the version, and the formats
-   in that section equal the quoted `iso-chain-*-vN` literals in the script plus `version` 4. Expect
-   red.
+   in that section equal the quoted `iso-chain-*-vN` literals in the script plus the manifest,
+   evidence record and run result versions. Expect red.
 2. Write `CHANGELOG.md`: the rule for entries, then `## 0.1.0 (unreleased)` with the format table
    and the entries for the package, the floor and the container refusal.
 3. README: prerequisites say Python 3.12 or later; a new "Install" section builds a wheel and
-   installs it with pip, lists the checkout-only commands and says no release is published;
+   installs it with pip, prints where the bundled Fedora Kickstarts are, lists the checkout-only
+   commands and says no release is published;
    Development states the floor, the CI versions and the release steps.
 4. Align the `describe` rows, AGENTS.md (floor, Ruff target, changelog rule, source map), the skill
    (both invocations, checkout-only commands) and the guide's version and template statements.
