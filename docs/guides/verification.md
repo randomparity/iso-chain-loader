@@ -239,6 +239,10 @@ jq -r .hostname MANIFEST
 cat "$PRIVATE/root/etc/hostname"
 ```
 
+`root.img` is about the size of the disk and holds the whole installed root filesystem. Keep
+`$PRIVATE` under `umask 077` on storage with that much free space, and remove `root.img` and `root`
+once the name is read.
+
 The [host name record](../experiments/2026-12-17-fedora-opensuse-host-names.md) holds one QEMU run of
 each distribution.
 

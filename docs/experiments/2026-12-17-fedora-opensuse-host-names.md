@@ -80,8 +80,11 @@ Raw manifests, media, logs, captures and disks remain in private storage.
   the terminal, were removed. YaST's log on the installed disk shows the name read from
   `install.inf` and `/etc/hostname` copied to the target.
 - **Captures.** The DHCP and IPv6 filter matched no frame in any install capture.
-- **Disks.** Each digest was the same before and after the read. The openSUSE disks were then booted
-  with the ISO attached and `-snapshot`, which discards writes, and reached the login prompt.
+- **Disks.** The Fedora and AutoYaST digests were the same before and after the read. No digest of
+  the interactive disk was taken before its read; its modification time predates the read, and its
+  digest after the read, before its boot and at this record's writing is the one below. The openSUSE
+  disks were then booted with the ISO attached and `-snapshot`, which discards writes, and reached
+  the login prompt.
 
   | Disk | SHA-256 |
   | --- | --- |
