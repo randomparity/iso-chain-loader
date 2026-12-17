@@ -242,13 +242,15 @@ the marker, and this guide records them as the accepted answer instead of a tole
 
 | Check | What it requires | Why a failed run is refused |
 | --- | --- | --- |
-| Installer reboot, Rocky, Ubuntu and Fedora operator media | Exactly one kernel `reboot: Restarting system` line and no `reboot: Power down` line | The marker hook powers the guest off, so a failed run has no restart line |
-| Installed-disk boot, same verifiers | One installed-disk handoff and no launcher line; on non-operator media also the installed system's login prompt after it | A failed run is not expected to reach the installed disk. Operator media record only the handoff and prove no login ([ADR 0034](../adr/0034-carry-operator-installer-configuration-in-the-manifest.md)) |
+| Installer reboot, Rocky, Ubuntu and Fedora operator media | Exactly one kernel `reboot: Restarting system` line and no `reboot: Power down` line | The marker hook powers the guest off, so a run it ends has no restart line |
+| Installed-disk boot, same verifiers | One installed-disk handoff and no optical-handoff or `configuration passed` line; on non-operator media also the installed system's login prompt after it | A failed run is not expected to reach the installed disk. Operator media record only the handoff and prove no login ([ADR 0034](../adr/0034-carry-operator-installer-configuration-in-the-manifest.md)) |
 | Launcher log verifier | The ordered success markers, and no `<stage>: failed` line or line with `failed` or `emergency` between `ISO_CHAIN: configuration passed` and `kexec-exec: started` | `fail` prints its own `<stage>: failed` line before the marker |
 
 Limits: Fedora carried-Kickstart media have no failure hook (see below) and skip the first two
 checks; their verifier reads the installed boot identity instead. The reboot and login lines are
-single-line matches too, so interleaving fails them closed (the run is refused, never passed). A
+single-line matches too, so interleaving fails the positive requirements closed (the run is
+refused, never passed); the negative ones (`Power down`, the optical-handoff and `configuration
+passed` lines) can be escaped the same way, and a split power-off still leaves no restart line. A
 split `failed` or `emergency` word can escape the launcher check's own line search, though a log
 without its success markers, such as `kexec-exec: started`, is refused anyway. A run refused by
 these checks cites their messages, not the marker. This records existing behavior only; no verifier
