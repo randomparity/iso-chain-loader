@@ -47,8 +47,8 @@ Both distributions use the recorded procedure, not a verifier check.
 - **Host and emulator.** An x86_64 Fedora 44 host ran QEMU 10.2.2 with TCG, pSeries, POWER9 mode and
   two CPUs, each run on a fresh 20 GiB qcow2 disk: Fedora with 32,768 MiB through `install-fedora`,
   openSUSE with 8,192 MiB. The guest used QEMU's user-mode network with its documented default
-  addresses and the MAC `52:54:00:12:34:56`. The disks were read with libguestfs 1.60.1 and
-  btrfs-progs 7.1.
+  addresses and the MAC `52:54:00:12:34:56`. The disks were read with libguestfs 1.60.1,
+  guestfs-tools 1.56.1 and btrfs-progs 7.1.
 - **Media.** Commit `0aa12ec4da463c803baed9b29ea06a8a74d6f7d4`, from a clean clone, built the
   launcher initramfs in the `iso-chain-initramfs:44` image and both ISOs with `container-build`, with
   `--security-opt label=disable`. The embedded launcher compared byte for byte with the commit's
@@ -82,9 +82,9 @@ Raw manifests, media, logs, captures and disks remain in private storage.
 - **Captures.** The DHCP and IPv6 filter matched no frame in any install capture.
 - **Disks.** The Fedora and AutoYaST digests were the same before and after the read. No digest of
   the interactive disk was taken before its read; its modification time predates the read, and its
-  digest after the read, before its boot and at this record's writing is the one below. The openSUSE
-  disks were then booted with the ISO attached and `-snapshot`, which discards writes, and reached
-  the login prompt.
+  digest after the read, before its boot and at this record's writing is the one below. The AutoYaST
+  disk was read while its boot ran; the interactive disk was booted after its read. Both boots
+  attached the ISO, used `-snapshot`, which discards writes, and reached the login prompt.
 
   | Disk | SHA-256 |
   | --- | --- |

@@ -208,7 +208,8 @@ guides.
 No verifier checks the installed host name of these two distributions. When the manifest carries
 `hostname`, read `/etc/hostname` from the installed disk and compare it with the manifest. The check
 passes only when both hold the same full name; a different, shortened or missing name fails it. The
-commands open the disk image read-only and need libguestfs, and for openSUSE btrfs-progs. For Fedora,
+commands open the disk image read-only. Fedora's needs `virt-cat`, openSUSE's `guestfish` and
+btrfs-progs; a Fedora host packages the first two as `guestfs-tools` and `libguestfs`. For Fedora,
 after `install-fedora`:
 
 ```sh
