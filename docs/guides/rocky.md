@@ -103,8 +103,8 @@ Kickstart, and passes `inst.ks=cdrom:LABEL=...` beside `inst.repo=`. The Kicksta
   refuses the disk. A disk installed from keyed Rocky media built before this marker existed needs
   `grub2-editenv /boot/grub2/grubenv set iso_chain_installed=1` before keyed media boots it.
 
-`build` refuses a key starting with `-` and an `lpar` ending in `-` when no `hostname` is set, which
-the Kickstart parser and
+`build` refuses `root` as the login user, which stays locked. It also refuses a key starting with `-`
+and an `lpar` ending in `-` when no `hostname` is set, which the Kickstart parser and
 Anaconda cannot take. The installed packages come from the same unpinned BaseOS and AppStream
 mirror, so a local tree also needs each repository's `Packages/` for the minimal environment.
 

@@ -1074,6 +1074,10 @@ def _login(root: dict[str, object]) -> tuple[tuple[str, ...], str | None]:
     user = root["login_user"]
     if type(user) is not str or LOGIN_USER.fullmatch(user) is None:
         _manifest_error("login_user", "must match [a-z_][a-z0-9_-]{0,31}")
+    # cloud-init skips creating an existing user, so root would keep its account and gain the keys
+    # (ADR 0020); the Kickstart path has no defined root user line (ADRs 0019, 0031).
+    if user == "root":
+        _manifest_error("login_user", "must not be root")
     return tuple(keys), user
 
 
@@ -1210,9 +1214,7 @@ def _install_data(install: InstallConfig) -> dict[str, object]:
 
 
 def _layer_login(layer: dict[str, object], preset_id: str) -> None:
-    keys, user = _login(layer)
-    if preset_id == "ubuntu-26.04.1-server" and user == "root":
-        _manifest_error("login_user", "must not be root for an unattended ubuntu install")
+    keys, _ = _login(layer)
     if preset_id == "rocky-9.8-minimal" and any(key.startswith("-") for key in keys):
         _manifest_error("ssh_authorized_keys", "must not start with -")
 
@@ -1519,10 +1521,6 @@ def _ubuntu_user_data(manifest: Manifest) -> bytes:
     """Render cloud-init user data holding the unattended autoinstall (ADR 0020)."""
     # cloud-init sets the host name from user data; a label ending in - is not a valid one.
     _require_renderable_host_name(manifest, "an unattended ubuntu install")
-    # cloud-init skips creating an existing user, so root would keep its account and could gain
-    # the keys, against ADR 0020's locked root.
-    if manifest.login_user == "root":
-        _manifest_error("login_user", "must not be root for an unattended ubuntu install")
     network = manifest.network
     ethernet: dict[str, object] = {
         "match": {"macaddress": network.mac},
