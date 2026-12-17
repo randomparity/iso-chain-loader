@@ -126,7 +126,7 @@ MiB), your text unchanged, then a last `%post` that sets `iso_chain_installed=1`
 `/boot/grub2/grubenv`; the file may not exceed 1 MiB once composed. The ISO's menu then boots only a
 marked disk. With `failure_poweroff: true` the composition also ends with the fixed `cmdline` and
 `%onerror` failure block, and the build refuses a file with a line that starts `%onerror`,
-`%include` or `%ksappend` ([failure end state](verification.md#failure-end-state)).
+`%traceback`, `%include` or `%ksappend`, or starts `%` and cannot be tokenized ([failure end state](verification.md#failure-end-state)).
 
 You own what the file does. Replace the starter's placeholder user and key; the file owns users,
 root, privileges, host name, installed network and partitioning, and the tool does not read or check

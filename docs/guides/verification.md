@@ -269,9 +269,12 @@ asking, and it overrides an operator `text`; `graphical` and `vnc` were not run.
 `installer`.
 
 With the setting, `build` and `validate-config` refuse an operator Kickstart with a line that
-starts `%onerror`, `%include` or `%ksappend`, read as pykickstart reads a line (quoted or commented
-spellings count, and so does a match inside a script body), naming the field and never the file.
-`# %onerror`, `%onerrors`, `%onerror-x`, `%OnError` and `echo %onerror` are not matches. Without the
+starts `%onerror`, `%traceback`, `%include` or `%ksappend`, or starts `%` and cannot be tokenized,
+read as pykickstart reads a line (quoted or commented spellings count, and so does a match inside a
+script body, including a `%` line there with an unbalanced quote), naming the field and never the
+file ([ADR 0041](../adr/0041-refuse-traceback-and-unreadable-section-lines-under-poweroff.md)).
+`# %onerror`, `%onerrors`, `%onerror-x`, `%OnError`, `echo %onerror` and the same near misses for
+`%traceback` are not matches. Without the
 setting nothing changes.
 
 | Failure | Marker and power-off | Observed on |
