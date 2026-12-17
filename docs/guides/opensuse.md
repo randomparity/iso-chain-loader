@@ -89,6 +89,10 @@ openSUSE has no unattended mode. `build` and `container-build` refuse a manifest
 `ssh_authorized_keys` and `login_user` unless every profile is Rocky or RHEL, or every profile is
 Ubuntu ([target-bound media](target-bound-media.md)).
 
+`smoke` leaves no installed disk. To confirm the installed host name after an interactive installation
+of your own, follow
+[Installed host name](verification.md#installed-host-name-on-fedora-and-opensuse).
+
 ## Proof status
 
 Each record has its own result and boundary sections:
@@ -99,6 +103,8 @@ Each record has its own result and boundary sections:
   QEMU pSeries/POWER9.
 - [FTP launcher installs and credential residue](../experiments/2026-10-27-ftp-installs-and-residue.md):
   QEMU pSeries/POWER9, interactive readiness only.
+- [Fedora and openSUSE installed host names](../experiments/2026-12-17-fedora-opensuse-host-names.md):
+  QEMU pSeries/POWER9, one interactive installation.
 
 No openSUSE record covers native PowerVM.
 

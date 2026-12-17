@@ -166,6 +166,8 @@ Other Fedora records, each with its own result and boundary sections:
   QEMU pSeries/POWER9.
 - [Operator-file launcher installs](../experiments/2026-10-29-operator-file-installs.md): QEMU
   pSeries/POWER9, stopped at the installed-disk handoff.
+- [Fedora and openSUSE installed host names](../experiments/2026-12-17-fedora-opensuse-host-names.md):
+  QEMU pSeries/POWER9.
 
 ## Privacy and proof limits
 
