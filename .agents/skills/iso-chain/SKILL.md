@@ -18,6 +18,8 @@ bind every task.
   without side effects. A direct `prepare-initramfs` on a ppc64le Linux host runs as the
   [building media guide](../../../docs/guides/building-media.md#building-the-launcher-initramfs-on-macos)
   shows.
+- From an [installed copy](../../../README.md#install), run `iso-chain <command>` instead. The two
+  `container-*` commands need a checkout and refuse an installed copy. No release is published.
 - The host and the target differ. Development hosts are macOS arm64 or x86_64 Linux; the media
   targets ppc64le POWER9. Never infer the target from the host.
 - `just setup` installs no target tools. Check the

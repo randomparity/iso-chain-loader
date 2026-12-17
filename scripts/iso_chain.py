@@ -4564,8 +4564,8 @@ DESCRIBE_PREREQUISITES = (
         (
             (
                 "grub2-mkrescue, xorriso, ppc64le-capable GNU binutils and GRUB modules; on macOS "
-                "use Podman or Docker with just build-image and container-build. Supply the "
-                "prepared kernel, initramfs, manifest, and profile directory."
+                "use Podman or Docker with just build-image and container-build from a checkout. "
+                "Supply the prepared kernel, initramfs, manifest, and profile directory."
             ),
         ),
         (),
@@ -4577,8 +4577,8 @@ DESCRIBE_PREREQUISITES = (
             (
                 "Direct prepare-initramfs needs a ppc64le Linux host, installed matching "
                 "kernel/modules, dracut, systemd, iproute, and curl. On macOS use the emulated "
-                "linux/ppc64le container path; its section records engine requirements and "
-                "unverified alternatives."
+                "linux/ppc64le container path from a checkout; its section records engine "
+                "requirements and unverified alternatives."
             ),
         ),
         ("docs/guides/building-media.md#building-the-launcher-initramfs-on-macos",),
@@ -4602,9 +4602,9 @@ DESCRIBE_PREREQUISITES = (
         "Validate source pins",
         (
             (
-                "Python 3.14, a private manifest, and access to its declared source (including "
-                "system CA trust for HTTPS). validate-external-source uses the Python standard "
-                "library."
+                "Python 3.12 or later, a private manifest, and access to its declared source "
+                "(including system CA trust for HTTPS). validate-external-source uses the Python "
+                "standard library."
             ),
         ),
         (),
@@ -4627,9 +4627,9 @@ DESCRIBE_PREREQUISITES = (
         "Contribute and check docs/code",
         (
             (
-                "Python 3.14, just ≥1.57, uv 0.12.12 or a compatible release, and Git; just setup "
-                "installs hash-locked development tools and the hook. No ISO build tools are "
-                "needed for these checks."
+                "Python 3.12 or later, just ≥1.57, uv 0.12.12 or a compatible release, and Git; "
+                "just setup installs hash-locked development tools and the hook. No ISO build "
+                "tools are needed for these checks."
             ),
         ),
         (),

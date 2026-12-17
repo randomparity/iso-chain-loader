@@ -109,10 +109,11 @@ records the four QEMU pSeries/POWER9 FTP-source proof arms and installed credent
 
 ## Development and verification
 
-Require Python **3.14** (`.python-version`), `just` >=1.57, and uv 0.12.12 or compatible.
-`just setup` supplies Python when necessary, installs hash-locked development tools from
-`requirements-dev.lock` and installs the tracked Git hook. The lock and `requirements-dev.in`
+Support Python **3.12** and later and develop on 3.12 (`.python-version`); require `just` >=1.57
+and uv 0.12.12 or compatible. `just setup` supplies Python when necessary, installs hash-locked
+development tools from `requirements-dev.lock` and installs the tracked Git hook. The lock and `requirements-dev.in`
 own tool versions; regenerating the lock is a separate review action. No runtime dependencies.
+The setuptools build backend is pinned there and in `pyproject.toml`, to the same version.
 
 ```sh
 just setup
@@ -127,11 +128,19 @@ bash tests/test_iso_chain_launch.sh
 `Justfile` owns the commands. `just check` runs Justfile formatting, whitespace, Python lint and
 format, tests, Markdown and secrets checks. Local commit hooks delegate to six focused recipes
 and **omit tests**; run `just check-tests` before shipping. CI runs `just setup` and `just check`
-on Linux and macOS. Do not duplicate recipe command strings in hooks/workflows.
+on Linux and macOS, each on Python 3.12 and 3.14. Do not duplicate recipe command strings in
+hooks/workflows.
 
 Checks are read-only, deterministic and uncached. Only `just fix` applies lint/format fixes and
 then checks again. `.secrets.baseline` stores finding line numbers: refresh shifted numbers when
 moving covered content; adding/removing findings requires separate review. Never bypass a red gate.
+
+`just build-wheel DIR` builds the `iso-chain-loader` wheel from the committed tree. It maps
+`scripts/` and `assets/` into one package without moving them, and `container-build` and
+`container-prepare-initramfs` refuse an installed copy. A change to a contract (request, manifest,
+result, report, evidence record, command, option, exit status or console marker) adds an entry to
+the first `CHANGELOG.md` section, whose version equals `project.version`. The maintainer tags
+releases ([ADR 0043](docs/adr/0043-package-the-cli-as-an-installable-wheel.md)).
 
 Setup does not install target tools. ISO construction needs GRUB/xorriso; macOS uses the pinned
 builder container (`just build-image`). Initramfs preparation needs ppc64le Linux, dracut and
@@ -152,7 +161,8 @@ full suites or remote/media operations for prose-only changes.
 - Raise actionable `ValidationError`; `main()` prints `error: ...` on stderr and returns 2.
   Translate malformed inputs and filesystem/network/subprocess failures; preserve OSError exit 1
   and failed-child exit codes. Results use stdout `print()` and fixed evidence markers, no logger.
-- Ruff and rumdl own formatting: 100 columns, Python `py314`, no Black/type checker/coverage tool.
+- Ruff and rumdl own formatting: 100 columns, no Black/type checker/coverage tool. Ruff
+  takes its Python target from `requires-python`, so it refuses syntax newer than the floor.
   Keep canonical ordering, reproducible dracut generation and no-cache checks.
 - Use stdlib unittest and the Bash black-box harness, not pytest. Extend the matching behavior
   class; use existing manifest factories and `valid_log()` in `tests/test_iso_chain.py`.
@@ -179,6 +189,7 @@ full suites or remote/media operations for prose-only changes.
 | Ubuntu fixed autoinstall keys, early guard and late completion | `assets/autoinstall/ubuntu-26.04.1.json` | `UbuntuUserDataTests` and install evidence tests; ADR 0020 above |
 | Agent task routing, JSON contracts, privacy and proof rules | `.agents/skills/iso-chain/SKILL.md` | `AgentSkillTests`; `just check-markdown` resolves its links and anchors |
 | CLI and bounded contributor commands | `parser()`/`main()`, README Development and this file | `CLIHelpTests`; [Development](README.md#development) |
+| Packaging, version and supported formats | `pyproject.toml`, `CHANGELOG.md`, `build-wheel` in `Justfile` | `InstalledCommandTests`, `ReleaseMetadataTests`; ADR 0043 above |
 | Guardrails and tool pins | `Justfile`, `pyproject.toml`, requirements files | `.githooks/pre-commit`, `.pre-commit-config.yaml`, `.github/workflows/checks.yml` |
 | Binding decisions and design contracts | `docs/adr/`, `docs/workflow/specs/` | Read applicable accepted records; full designs may have transient plans in `docs/workflow/plans/` |
 | Recorded proof and durable fixes | `docs/experiments/`, `docs/solutions/` | Preserve proof limits; follow the [solution format](docs/solutions/2026-09-10-stream-subprocess-evidence-before-eof.md) |

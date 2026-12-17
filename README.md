@@ -50,17 +50,17 @@ Host and task prerequisites
 
 The development host and output target are separate: development supports macOS arm64 and
 x86_64 Linux; the launcher media targets ppc64le POWER9 with `powerpc-ieee1275` GRUB.
-Start with [development setup](#development) for Python 3.14 and the pinned tools. `just setup`
+Start with [development setup](#development) for Python 3.12 and the pinned tools. `just setup`
 does not install the additional tools below.
 
 | Task | Additional prerequisites and boundary |
 | --- | --- |
-| Build an ISO | `grub2-mkrescue`, `xorriso`, ppc64le-capable GNU binutils and GRUB modules; on macOS use Podman or Docker with `just build-image` and `container-build`. Supply the prepared kernel, initramfs, manifest, and profile directory. |
-| Prepare the launcher payload | Direct `prepare-initramfs` needs a ppc64le Linux host, installed matching kernel/modules, dracut, systemd, iproute, and curl. On macOS use the emulated `linux/ppc64le` container path; [its section](docs/guides/building-media.md#building-the-launcher-initramfs-on-macos) records engine requirements and unverified alternatives. |
+| Build an ISO | `grub2-mkrescue`, `xorriso`, ppc64le-capable GNU binutils and GRUB modules; on macOS use Podman or Docker with `just build-image` and `container-build` from a checkout. Supply the prepared kernel, initramfs, manifest, and profile directory. |
+| Prepare the launcher payload | Direct `prepare-initramfs` needs a ppc64le Linux host, installed matching kernel/modules, dracut, systemd, iproute, and curl. On macOS use the emulated `linux/ppc64le` container path from a checkout; [its section](docs/guides/building-media.md#building-the-launcher-initramfs-on-macos) records engine requirements and unverified alternatives. |
 | Prepare installer sources | Download the profile's release inputs and verify its signing key/signature as described in its distribution guide's [Verify the release](docs/guides/fedora.md#verify-the-release) section (`curl`, `gpg`/`gpgv`, checksum tools). Fedora, Rocky, RHEL, and Ubuntu ISO extraction needs `xorriso`; openSUSE uses signed tree checksums. Preparation produces profile pins, not a complete mirror. |
-| Validate source pins | Python 3.14, a private manifest, and access to its declared source (including system CA trust for HTTPS). `validate-external-source` uses the Python standard library. |
+| Validate source pins | Python 3.12 or later, a private manifest, and access to its declared source (including system CA trust for HTTPS). `validate-external-source` uses the Python standard library. |
 | Run QEMU proofs | A Linux host with `qemu-system-ppc64` and `qemu-img`, prepared media/source, private capture storage, and enough guest RAM and disk for the chosen profile. The documented run commands do not run on macOS. Packet verification needs `tcpdump`; follow each sequence's capture/filter and disk-hash steps in [verification](docs/guides/verification.md). |
-| Contribute and check docs/code | Python 3.14, `just` ≥1.57, uv 0.12.12 or a compatible release, and Git; `just setup` installs hash-locked development tools and the hook. No ISO build tools are needed for these checks. |
+| Contribute and check docs/code | Python 3.12 or later, `just` ≥1.57, uv 0.12.12 or a compatible release, and Git; `just setup` installs hash-locked development tools and the hook. No ISO build tools are needed for these checks. |
 
 Keep manifests, media, source trees, and evidence in private storage (`umask 077`), using fresh
 output paths. The [worked sequences](docs/guides/) retain their signature checks, unpinned-runtime qualifications,
@@ -83,13 +83,41 @@ Quickstart
 5. [Build the ISO](docs/guides/building-media.md#build-the-iso), then prove it with the
    [smoke or installation proof](docs/guides/verification.md).
 
+Install
+-------
+
+The CLI can be installed as a wheel that carries the templates it needs, so a build host needs
+Python 3.12 or later and no checkout. No release is published yet: build the wheel from a checkout,
+where `just setup` has run, and install it on the build host.
+
+```sh
+just build-wheel dist
+python3 -m venv "$HOME/iso-chain"
+"$HOME/iso-chain/bin/python" -m pip install --no-index dist/iso_chain_loader-0.1.0-py3-none-any.whl
+"$HOME/iso-chain/bin/iso-chain" --help
+```
+
+`just build-wheel` packages the committed tree, not uncommitted edits. In the guides, replace
+`scripts/iso_chain.py`, and the Python command before it if there is one, with the installed
+`iso-chain`. `container-build` and `container-prepare-initramfs` mount a checkout in the container,
+so an installed copy refuses them.
+The guides, examples and container definitions are not in the wheel. The Fedora Kickstart files that
+the guides name below `assets/` are; this prints the installed directory:
+
+```sh
+"$HOME/iso-chain/bin/python" -c 'from iso_chain_loader import iso_chain; print(iso_chain.ASSETS)'
+```
+
+[CHANGELOG.md](CHANGELOG.md) lists the request, result and manifest formats of each version.
+
 Development
 -----------
 
-Development is supported on macOS arm64 and on x86_64 Linux, with Python 3.14,
-just 1.57 or newer, and uv 0.12.12 or a compatible release. uv provides Python
-3.14 when the host does not already have it. Set up the isolated Python
-environment and install the Git hook:
+Development is supported on macOS arm64 and on x86_64 Linux, with Python 3.12 or later,
+just 1.57 or newer, and uv 0.12.12 or a compatible release. `just setup` uses Python 3.12, the
+oldest supported version (`.python-version`), and uv provides it when the host does not have it;
+set `UV_PYTHON` to choose another. Continuous integration runs the checks on 3.12 and 3.14. Set up
+the isolated Python environment and install the Git hook:
 
 ```sh
 just setup
@@ -142,6 +170,11 @@ End-to-end validation requires either a ppc64le emulator or a real ppc64le
 system. The local checks and continuous integration workflow do not build or
 validate bootable media.
 
+To prepare a release, replace `(unreleased)` in the first [changelog](CHANGELOG.md) section with the
+date, merge that change, and run `just build-wheel DIR` on the merged commit. The maintainer then
+tags the commit `vX.Y.Z` and attaches the wheel to the GitHub release
+([ADR 0043](docs/adr/0043-package-the-cli-as-an-installable-wheel.md)).
+
 Fedora installer launcher
 -------------------------
 
@@ -155,6 +188,7 @@ Documentation
   [presets](docs/guides/presets.md), [target-bound media](docs/guides/target-bound-media.md), and one guide per
   distribution in the [support matrix](#support-matrix).
 - [FTP operator runbook](docs/ftp-operator-runbook.md) for authenticated FTP sources.
+- [Changelog](CHANGELOG.md) with the formats each version supports.
 - [Architecture decision records](docs/adr/), [design specifications](docs/workflow/specs/) and
   [experiment records](docs/experiments/).
 - [Agent guidance](AGENTS.md) for the source and test map.

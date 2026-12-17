@@ -10512,6 +10512,19 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertIn(f"\n{backend} \\\n", (REPOSITORY / "requirements-dev.lock").read_text())
         self.assertNotIn("dependencies", self.metadata["project"])
 
+    def test_changelog_opens_with_this_version_and_its_supported_formats(self):
+        section = (REPOSITORY / "CHANGELOG.md").read_text().split("\n## ")[1]
+        self.assertEqual(section.split()[0], self.metadata["project"]["version"])
+        rows = dict(re.findall(r"^\| ([^|]+) \| ([^|]+) \|", section, re.MULTILINE))
+        source = (REPOSITORY / "scripts/iso_chain.py").read_text()
+        self.assertEqual(
+            set(re.findall(r"`(iso-chain-[a-z]+-v\d+)`", " ".join(rows.values()))),
+            set(re.findall(r'"(iso-chain-[a-z]+-v\d+)"', source)),
+        )
+        self.assertEqual(rows["Manifest"], f"`version` {manifest_data()['version']}")
+        for name in ("Evidence record", "Install `result.json`"):
+            self.assertEqual(rows[name], "`version` 1")
+
 
 class AgentSkillTests(unittest.TestCase):
     path = ".agents/skills/iso-chain/SKILL.md"
