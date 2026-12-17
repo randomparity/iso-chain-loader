@@ -203,6 +203,49 @@ under QEMU pSeries/POWER9; native PowerVM remains #72. Follow the
 the [Rocky](rocky.md#unattended-installation) and [Ubuntu](ubuntu.md#unattended-installation)
 guides.
 
+### Installed host name on Fedora and openSUSE
+
+No verifier checks the installed host name of these two distributions. When the manifest carries
+`hostname`, read `/etc/hostname` from the installed disk and compare it with the manifest. The check
+passes only when both hold the same full name; a different, shortened or missing name fails it. The
+commands open the disk image read-only. Fedora's needs `virt-cat`, openSUSE's `guestfish` and
+btrfs-progs; a Fedora host packages the first two as `guestfs-tools` and `libguestfs`. For Fedora,
+after `install-fedora`:
+
+```sh
+jq -r .hostname MANIFEST
+virt-cat -a "$PRIVATE/install/disk.qcow2" /etc/hostname
+```
+
+The Fedora boot console cannot replace this: its `Hostname set to <...>` line comes from the
+initramfs's copy of the file and looks the same when the installed root has none.
+
+For openSUSE, use the disk of a completed interactive installation. No command here provides one;
+`smoke` discards disk writes. Leap's btrfs root uses 64 KiB sectors, which a host with 4 KiB pages
+may not mount, so copy the partition out. In YaST's guided layout it is `/dev/sda2`, for which
+`vfs-type` prints `btrfs`. The copy, `root.img`, is about the virtual disk's size, not the qcow2
+file's, and holds the whole installed root filesystem. Before running it, check with `df` that
+`$PRIVATE` has that much free space (a tmpfs `/tmp` often has not), and remove `root.img` and
+`root` once the name is read:
+
+```sh
+guestfish --ro -a DISK.qcow2 run : vfs-type /dev/sda2 : download /dev/sda2 "$PRIVATE/root.img"
+btrfs inspect-internal dump-tree -t root "$PRIVATE/root.img" | grep -A3 'ROOT_TREE_DIR DIR_ITEM'
+```
+
+The second command prints the default subvolume as `location key (ID ROOT_ITEM 0)`. Give that ID to
+`-r`, because snapshots hold their own copies of the file:
+
+```sh
+mkdir "$PRIVATE/root"
+btrfs restore -r ID --path-regex '^/(|etc(|/hostname))$' "$PRIVATE/root.img" "$PRIVATE/root"
+jq -r .hostname MANIFEST
+cat "$PRIVATE/root/etc/hostname"
+```
+
+The [host name record](../experiments/2026-12-17-fedora-opensuse-host-names.md) holds one QEMU run of
+each distribution.
+
 ## Failure end state
 
 Media whose manifest sets `failure_poweroff: true`
