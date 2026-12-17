@@ -24,4 +24,8 @@ The first version.
   installer templates and launcher assets.
 - `container-build` and `container-prepare-initramfs` need a repository checkout and refuse to run
   from an installed copy.
+- With `failure_poweroff`, composed operator Kickstart also prints `ISO_CHAIN: failed
+  stage=installer` and powers off after a failed operator `%pre` or `%post --erroronfail` or a
+  Kickstart command error. Before, Anaconda waited without the marker. Operator Kickstart media
+  without the setting are unchanged.
 - Support Python 3.12 and later. Before, the script needed Python 3.14.

@@ -158,7 +158,8 @@ guard (exactly one non-optical disk, zero first and last MiB), your text unchang
 `%post` that sets `iso_chain_installed=1` in `/boot/grub2/grubenv`; the file may not exceed 1 MiB
 once composed. The ISO's menu then boots only a marked disk. With `failure_poweroff: true` the
 composition also ends with the fixed `cmdline` and
-`%onerror` failure block, and the build refuses a file with a line that starts `%onerror`,
+`%onerror` failure block, the guard starts a watcher for the operator failures that block misses, and
+the build refuses a file with a line that starts `%onerror`,
 `%traceback`, `%include` or `%ksappend`, or starts `%` and cannot be tokenized ([failure end state](verification.md#failure-end-state)).
 
 The file owns users, root, privileges, host name, installed network and partitioning; the tool does

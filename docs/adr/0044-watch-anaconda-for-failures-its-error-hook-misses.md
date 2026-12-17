@@ -22,6 +22,9 @@ Anaconda source instead, it says so.
   same flag as `cmdline`, which ADR 0039 already selects, so it changes none of the three.
 - Every failing script is first logged, untranslated, to `/tmp/anaconda.log` with the line number
   of its section header in `/run/install/ks.cfg`.
+- In a QEMU run of Fedora 44 a failing `%post --erroronfail`, which runs in a separate module and
+  is logged only to the journal, ended Anaconda in `cmdline` mode without a dialog. ADR 0039's
+  hook and the dead pane below are the signals there, not the log line.
 - A background process that a `%pre` script starts can outlive that script and Anaconda.
 
 ## Decision

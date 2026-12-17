@@ -88,11 +88,14 @@ HMC/VIOS orchestration belongs to #6; firmware security and native PowerVM proof
   RHEL and operator Kickstart (Fedora, Rocky, RHEL) with it also select `cmdline` and carry a fixed
   `%onerror` marker and power-off, and the blank-disk guard ends in the same marker; the build
   refuses an operator Kickstart line that starts `%onerror`, `%traceback`, `%include` or `%ksappend`,
-  or starts `%` and cannot be tokenized. Fedora's
-  two fixed fixtures, Kickstart syntax errors and operator `%pre --erroronfail` and
-  `%post --erroronfail` failures stay uncovered
+  or starts `%` and cannot be tokenized. In operator Kickstart the guard also starts a fixed watcher
+  that ends a failed operator `%pre --erroronfail` or `%post --erroronfail` and a Kickstart command
+  error the same way. Fedora's two fixed fixtures and operator Kickstart whose sections or quoting
+  Anaconda cannot read stay uncovered
   ([ADR 0039](docs/adr/0039-end-failed-kickstart-installs-in-poweroff-on-request.md),
-  [QEMU proof](docs/experiments/2026-12-14-kickstart-failure-hook.md)). Derived and operator Ubuntu
+  [QEMU proof](docs/experiments/2026-12-14-kickstart-failure-hook.md),
+  [ADR 0044](docs/adr/0044-watch-anaconda-for-failures-its-error-hook-misses.md),
+  [QEMU proof](docs/experiments/2026-12-17-operator-kickstart-failures.md)). Derived and operator Ubuntu
   user data with it carry fixed autoinstall `error-commands` that print the same marker and power
   off, and the build refuses operator user data that declares `error-commands`; failures subiquity's
   error handler never runs stay uncovered

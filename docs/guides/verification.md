@@ -265,9 +265,13 @@ derived Rocky and RHEL Kickstart and composed operator Kickstart (Fedora, Rocky,
 and powers the guest off (`systemctl poweroff --force || :`, then the kernel's sysrq power-off for the
 `%post` chroot, where `systemctl` ignores it); the tool-owned `%pre` blank-disk guard, the derived `%post`
 and the completion marker end the same way through an `EXIT` trap, because Anaconda never runs
-`%onerror` after a failing `%pre` or `%post --erroronfail`. `cmdline` makes Anaconda fail instead of
-asking, and it overrides an operator `text`; `graphical` and `vnc` were not run. The stage is always
-`installer`.
+`%onerror` after a failing `%pre` or `%post --erroronfail`. In composed operator Kickstart that guard
+also starts a fixed background watcher
+([ADR 0044](../adr/0044-watch-anaconda-for-failures-its-error-hook-misses.md)), which ends the
+install the same way within a few seconds of a failed operator script that carries `--erroronfail`,
+or of Anaconda exiting with an error, such as a Kickstart command it does not know. `cmdline`
+makes Anaconda fail instead of asking, and it overrides an operator `text`; `graphical` and `vnc`
+were not run. The stage is always `installer`.
 
 With the setting, `build` and `validate-config` refuse an operator Kickstart with a line that
 starts `%onerror`, `%traceback`, `%include` or `%ksappend`, or starts `%` and cannot be tokenized,
@@ -284,14 +288,17 @@ setting nothing changes.
 | Tool-owned completion-marker `%post` fails | Yes, `EXIT` trap | Rocky 9.8, QEMU |
 | Derived network `%post` fails | Yes, `EXIT` trap | Not run |
 | Missing package, incomplete storage layout | Yes, `%onerror` under `cmdline` | Rocky 9.8, QEMU |
-| Operator `%pre --erroronfail` or `%post --erroronfail` fails | No: Anaconda waits for a keypress or shows a traceback | Rocky 9.8, QEMU |
-| Kickstart syntax error | No: traceback, no exit | Rocky 9.8, QEMU |
+| Operator `%pre --erroronfail` or `%post --erroronfail` fails | Yes, watcher (Fedora `%post`: watcher or `%onerror`) | Rocky 9.8 and Fedora 44, QEMU |
+| Operator script without `--erroronfail` fails | No: Anaconda continues | Rocky 9.8 and Fedora 44, QEMU |
+| Command error in operator Kickstart, such as an unknown command | Yes, watcher | Rocky 9.8, QEMU (unknown command) |
+| Unreadable operator Kickstart: missing `%end`, unknown section, unbalanced quote | No: Anaconda stops before any `%pre` runs | Rocky 9.8, QEMU; unknown section not run |
 | Fedora 44 fixed fixtures (`fedora-44-power9.ks`, `fedora-44-powervm.ks`) | No: unchanged, no hook | Not run |
-| Fedora and RHEL operator media | Same text as Rocky; Anaconda behavior unproven | Not run |
-| A working Rocky operator file completing under the appended `cmdline` | Unproven | Not run |
+| RHEL operator media | Same text as Rocky; Anaconda behavior unproven | Not run |
 | A hang without an error, a failure after the installed system boots | No | Not run |
 
-The [QEMU record](../experiments/2026-12-14-kickstart-failure-hook.md) holds commands and limits.
+A working operator file still installs with the setting and reaches the installed-disk handoff on
+Rocky 9.8 and Fedora 44. The [hook record](../experiments/2026-12-14-kickstart-failure-hook.md)
+and the [watcher record](../experiments/2026-12-17-operator-kickstart-failures.md) hold arms and limits.
 An unreached class stays as it was before the setting: an orchestrator needs its own deadline. Every
 install verifier refuses an install or boot console carrying the marker; RHEL gains the check with
 its verifier (#97).
