@@ -31,7 +31,7 @@ verifier check or unattended mode, fixture edits, RHEL (#97) and native PowerVM 
 
 - **Actors and deployments:** an operator collecting evidence on a Linux host with libguestfs and
   btrfs-progs; QEMU pSeries/POWER9 with TCG.
-- **Invariants:** the disk image is not modified; a wrong, shortened or missing name is recorded as
+- **Invariants:** the disk image is not modified; a wrong, short or missing name is recorded as
   measured; private inputs stay out of the repository.
 - **Accepted:** an interactive YaST install may set the name by another path than AutoYaST, because
   the operator can edit it there; the record states this limit. One run per arm, as in #170.
@@ -50,7 +50,7 @@ verifier check or unattended mode, fixture edits, RHEL (#97) and native PowerVM 
 ## Validation
 
 - **Installed names (1, 2):** `task-test-not-applicable`: unit tests do not run a QEMU
-  installation. The two arms are the evidence.
+  installation. The two arms are evidence.
 - **Guide procedure (3):** `task-test-not-applicable`: the commands need an installed disk image that
   the repository cannot hold. They are run against both final disks before the record is written.
 - **Record (1, 2, 4):** `task-test-not-applicable`: no executable consumer reads its prose.
