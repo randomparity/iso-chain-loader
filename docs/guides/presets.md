@@ -9,6 +9,10 @@ Target-v2 selects `rocky-9.8-minimal` or `ubuntu-26.04.1-server`, revision `1`, 
 `--block-config` with `--target` and `--base-config` on validate-config, build and container-build.
 The prepared base still owns only version, source and artifact profiles. Each system supplies
 its own lpar, MAC and address. The optional block supplies shared routes, DNS and login values.
+A system may also set `hostname`, a lower-case DNS name of at most 64 characters that replaces
+`lpar` as the installed host name; it belongs to the system definition, not the shared block, and
+operator-file media refuses it
+([ADR 0036](../adr/0036-accept-an-installed-host-name-separate-from-the-partition-name.md)).
 System leaves override block leaves; lists replace in order, and login user/keys replace as a pair.
 Missing leaves inherit; empty DNS/packages clear those lists; empty routes/keys and null fail.
 Every supplied value is validated, including values a later layer overrides.
