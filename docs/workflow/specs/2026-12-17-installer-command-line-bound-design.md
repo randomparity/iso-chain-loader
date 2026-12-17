@@ -12,7 +12,7 @@ a RHEL manifest with a long source can overflow it while passing the launcher bo
 
 1. `validate-config`, `build` and `container-build` refuse a manifest when the installer line of a
    carried profile has more than 2,047 bytes, before any external command. The error names the
-   profile and the fields to shorten and echoes no source, path or host name.
+   fields to shorten and echoes no source, path, host name or profile name.
 2. `execute_kexec` refuses a line of more than 2,047 bytes before `kexec -l`, printing
    `installer-command-line: failed` through `fail`, with the ADR 0038 marker when opted in.
 3. For Fedora, Rocky, RHEL, Ubuntu and openSUSE, in each keyless and unattended form the build
@@ -50,7 +50,7 @@ PowerVM proof (#6).
 
 Boundary widened: none; no new input is read. Actors: the operator who writes the manifest is
 trusted, and anyone who reads build output is not trusted with the source credential. Control: the
-error text is fixed except for the validated profile name. Out of scope: a hostile launcher ISO,
+error text is fixed. Out of scope: a hostile launcher ISO,
 which the digest binding covers.
 
 ## Validation
@@ -61,6 +61,7 @@ which the digest binding covers.
 - Contract: both caps at the bound and one over. Mode: focused-test. Same class, per distribution.
 - Contract: build-side refusal, privacy and no external command. Mode: focused-test. A RHEL FTP
   source that passes `_kernel_arguments` is refused by the three commands; red: it is accepted.
+  The fixture is keyless with a short repository path; other layouts hit the launcher bound first.
 - Contract: launcher stage, marker and no `kexec` call. Mode: focused-test.
   `tests/test_iso_chain_launch.sh`; red: `kexec -l` is called.
 - Contract: documentation and QEMU proof. Mode: task-test-not-applicable: the prose has no

@@ -35,15 +35,17 @@ Verification:
 - Contract: the cap at 2,047 and 2,048 bytes per distribution. Mode: focused-test. Same command;
   red: no error at 2,048.
 - Contract: `validate-config`, `build` and `container-build` refuse a RHEL FTP source that fits the
-  launcher bound, name the profile, echo no source and run no command. Mode: focused-test. Same
-  command; red: accepted.
+  launcher bound, echo no source and run no command. Mode: focused-test. Same command; red:
+  accepted. Fixture: keyless RHEL, repository `/BaseOS/ppc64le/os`, one route, no host name and a
+  source near 900 bytes; the usual fixture paths hit the launcher bound first.
 
 Steps:
 
 1. Write the tests. The launcher line comes from `/bin/sh -c` on the launcher text without its final
    `main "$@"` line, followed by `parse_arguments` and the distribution's line function, with
    `ISO_CHAIN_CMDLINE` set to the joined `_kernel_arguments`. Use two routes and two DNS servers for
-   the Anaconda family, and a host name.
+   the Anaconda family, and a host name. Set `LC_ALL=C`, as the Bash harness does. The
+   per-distribution cap tests call `_check_installer_command_line` directly.
 2. Run the green command; expect the stated red failures.
 3. Add `_anaconda_handoff` after `_opensuse_handoff`, in the launcher's order: `inst.text`,
    `rd.neednet=1`, `ifname=iso0:<mac>`, `ip=<ip>::<default gateway>:<netmask>:<host>:iso0:none`, one
@@ -51,8 +53,9 @@ Steps:
    when present, `inst.repo=<source><path>`, for RHEL
    `inst.addrepo=AppStream,<source><appstream path>`, `console=hvc0`, `ipv6.disable=1`.
 4. Add the selector and check, and call the check for every carried profile at the end of
-   `_configuration_manifest`. Error text: `profiles.<name>: installer kernel command line exceeds
-   the 2,048-byte PowerPC limit; shorten the source, repository path, hostname or routes (ADR 0042)`.
+   `_configuration_manifest`. Error text, through `_manifest_error("profiles", ...)`: `installer
+   kernel command line exceeds the 2,048-byte PowerPC limit; shorten the source, repository path,
+   hostname or routes (ADR 0042)`.
 5. Run the green command, then `just check`; commit.
 
 ## Task 2: Launcher gate
@@ -72,7 +75,9 @@ Verification:
 Steps:
 
 1. Add the harness case: a RHEL command line whose source has a long path, with and without
-   `iso_chain.failure_poweroff=1`. Add the `execute_kexec` boundary test. Observe both red.
+   `iso_chain.failure_poweroff=1`. Add the `execute_kexec` boundary test; it sets a
+   non-empty `ISO_CHAIN_CMDLINE`, because macOS has no `/proc/cmdline`, and `LC_ALL=C`.
+   Observe both red.
 2. Make this the first statement of `execute_kexec`, with a comment naming ADR 0042 and the NUL:
    `(LC_ALL=C; [ "${#1}" -lt 2048 ]) || fail 'installer-command-line: failed'`. The initramfs
    installs no `wc`, and `LC_ALL=C` makes `${#1}` count bytes.

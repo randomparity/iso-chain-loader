@@ -22,8 +22,9 @@ overflow it. The guest result was undefined: a failed load or a truncated instal
   rule: content plus one NUL must not exceed `MAX_COMMAND_LINE_BYTES`.
 - **Build.** The launcher owns the line. `scripts/iso_chain.py` mirrors it for each supported
   distribution and checks every carried profile where `validate-config`, `build` and
-  `container-build` load the manifest, before any external command. The error names the profile and
-  the fields to shorten, never their values: an FTP source carries a credential (ADR 0027).
+  `container-build` load the manifest, before any external command. The error names the fields to
+  shorten, never their values or the profile name, which manifest errors already withhold: an FTP
+  source carries a credential (ADR 0027).
 - **Launcher.** `execute_kexec` counts the bytes of the line it is about to load and ends an
   over-long one in `fail 'installer-command-line: failed'`, before `kexec -l`. With
   `failure_poweroff` the marker is `ISO_CHAIN: failed stage=installer-command-line`.
@@ -33,7 +34,8 @@ overflow it. The guest result was undefined: a failed load or a truncated instal
 ## Consequences
 
 - A manifest whose installer line is over the cap was accepted before and is now refused. No
-  shorter line changes, and neither do digests or media.
+  shorter line changes, and neither do digests or media. In the layouts measured only keyless RHEL
+  with a source near 900 bytes reaches this refusal; elsewhere the launcher bound is hit first.
 - A change to a launcher command-line function must change its mirror; the tests fail otherwise.
 - The launcher gate matters only for media built by other tooling or an older build with a newer
   initramfs, because this build refuses such a manifest. It runs after the downloads, since the
