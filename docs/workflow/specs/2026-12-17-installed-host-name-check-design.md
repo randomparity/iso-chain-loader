@@ -18,8 +18,8 @@ system keeps it or tells the collector to look.
   interactively, as the profile supports, with a persistent disk and the host name left untouched.
 - Both distributions use a recorded procedure, not a verifier check. Fedora's installed console has
   no login prompt; its one candidate line, systemd's `Hostname set to <...>`, is printed by the
-  initramfs from a copy made at install time. The run must show the line only before
-  `Switching root`; if one follows it, return to this decision. openSUSE has no install verifier.
+  initramfs from a copy made at install time. The run must show the line only before the switch to
+  the installed root; if one follows it, return to this decision. openSUSE has no install verifier.
 - Add the procedure to `docs/guides/verification.md`, a pointer in `docs/guides/opensuse.md` that
   `smoke` leaves no installed disk, one record under `docs/experiments/`, and its entry in each
   guide's proof list.

@@ -222,7 +222,10 @@ initramfs's copy of the file and looks the same when the installed root has none
 For openSUSE, use the disk of a completed interactive installation. No command here provides one;
 `smoke` discards disk writes. Leap's btrfs root uses 64 KiB sectors, which a host with 4 KiB pages
 may not mount, so copy the partition out. In YaST's guided layout it is `/dev/sda2`, for which
-`vfs-type` prints `btrfs`:
+`vfs-type` prints `btrfs`. The copy, `root.img`, is about the virtual disk's size, not the qcow2
+file's, and holds the whole installed root filesystem. Before running it, check with `df` that
+`$PRIVATE` has that much free space (a tmpfs `/tmp` often has not), and remove `root.img` and
+`root` once the name is read:
 
 ```sh
 guestfish --ro -a DISK.qcow2 run : vfs-type /dev/sda2 : download /dev/sda2 "$PRIVATE/root.img"
@@ -238,10 +241,6 @@ btrfs restore -r ID --path-regex '^/(|etc(|/hostname))$' "$PRIVATE/root.img" "$P
 jq -r .hostname MANIFEST
 cat "$PRIVATE/root/etc/hostname"
 ```
-
-`root.img` is about the virtual disk's size, not the qcow2 file's, so a tmpfs `/tmp` may not hold
-it, and it holds the whole installed root filesystem. Keep `$PRIVATE` under `umask 077` on storage
-with that much free space, and remove `root.img` and `root` once the name is read.
 
 The [host name record](../experiments/2026-12-17-fedora-opensuse-host-names.md) holds one QEMU run of
 each distribution.
