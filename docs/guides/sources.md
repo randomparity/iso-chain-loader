@@ -20,6 +20,13 @@ written. Host, port, and path follow the `https://` grammar; `ftps://` and crede
 `ftp://`; whether each installer decodes an escape and how it resolves the path against the login
 directory stay unproven until #70.
 
+`source` is also limited by the PowerPC kernel command line, 2,048 bytes including the final NUL.
+`validate-config`, `build` and `container-build` refuse a manifest when the launcher's line or the
+line the launcher builds for the installer is longer, for any carried profile. RHEL is the profile
+most likely to reach the second bound, because its installer line names the source twice. The
+refusal names the fields to shorten and never the URL ([ADR
+0042](../adr/0042-bound-the-installer-command-line-at-build-and-launch.md)).
+
 ## Validate source pins
 
 Before booting, check the origin without modifying it:
