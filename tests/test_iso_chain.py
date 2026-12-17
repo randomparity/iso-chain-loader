@@ -1989,6 +1989,202 @@ class ManifestV4Tests(unittest.TestCase):
             iso_chain.compose_target_manifest(target, base)
 
 
+class InstallerCommandLineTests(unittest.TestCase):
+    """The build's copy of the installer kernel command line and its bound (ADR 0042)."""
+
+    OPERATOR_USER_DATA = '#cloud-config\n{"autoinstall": {"version": 1}}\n'
+
+    def forms(self, **changes):
+        routes = [
+            {"destination": "192.0.2.0/24", "gateway": "10.0.2.9"},
+            {"destination": "0.0.0.0/0", "gateway": "10.0.2.2"},
+        ]
+        wide = dict(
+            manifest_data()["network"],
+            address="10.0.2.15/20",
+            routes=routes,
+            dns=["10.0.2.3", "10.0.2.4"],
+        )
+        two_dns = dict(wide, routes=routes[1:])
+        one_dns = dict(two_dns, dns=["10.0.2.3"])
+        operator = {"operator_kickstart": "text\n"}
+        operator_ubuntu = dict(ubuntu_profile(), operator_user_data=self.OPERATOR_USER_DATA)
+        named = {"hostname": "node.example.test"}
+        login = {"login_user": "core", "ssh_authorized_keys": [KEY]}
+        for label, name, factory, values in (
+            ("fedora", "fedora", manifest_data, {"network": wide, **named}),
+            (
+                "fedora operator",
+                "fedora",
+                manifest_data,
+                {"network": wide, "profiles": {"fedora": {**fedora_profile(), **operator}}},
+            ),
+            ("rocky", "rocky", rocky_manifest_data, {"network": wide, **named}),
+            ("rocky login", "rocky", rocky_manifest_data, {"network": wide, **login}),
+            (
+                "rocky operator",
+                "rocky",
+                rocky_manifest_data,
+                {"network": wide, "profiles": {"rocky": {**rocky_profile(), **operator}}},
+            ),
+            ("rhel", "rhel", rhel_manifest_data, {"network": wide, **named}),
+            ("rhel login", "rhel", rhel_manifest_data, {"network": wide, **login}),
+            (
+                "rhel operator",
+                "rhel",
+                rhel_manifest_data,
+                {"network": wide, "profiles": {"rhel": {**rhel_profile(), **operator}}},
+            ),
+            ("ubuntu", "ubuntu", ubuntu_manifest_data, {"network": two_dns, **named}),
+            ("ubuntu login", "ubuntu", ubuntu_manifest_data, {"network": two_dns, **login}),
+            (
+                "ubuntu operator",
+                "ubuntu",
+                ubuntu_manifest_data,
+                {"network": two_dns, "profiles": {"ubuntu": operator_ubuntu}},
+            ),
+            ("opensuse", "opensuse", opensuse_manifest_data, {"network": one_dns, **named}),
+        ):
+            yield label, name, factory(**{**values, **changes})
+
+    def load(self, data):
+        manifest, _, digest = iso_chain.load_manifest_bytes(json.dumps(data).encode())
+        return manifest, digest
+
+    def launcher(self, script, arguments, *parameters):
+        source = iso_chain._dracut_asset("iso-chain-launch.sh")
+        functions = source.read_text().removesuffix('main "$@"\n')
+        self.assertNotIn('main "$@"', functions)
+        return subprocess.run(
+            ["/bin/sh", "-c", functions + script, "sh", *parameters],
+            env={**os.environ, "LC_ALL": "C", "ISO_CHAIN_CMDLINE": arguments},
+            capture_output=True,
+            check=False,
+            text=True,
+            timeout=30,
+        )
+
+    def test_the_build_line_equals_the_line_the_launcher_emits(self):
+        for label, name, data in self.forms():
+            with self.subTest(form=label):
+                manifest, digest = self.load(data)
+                result = self.launcher(
+                    "parse_arguments || exit 3\n"
+                    'case "$distribution" in\n'
+                    "ubuntu) ubuntu_command_line ;;\n"
+                    "opensuse) opensuse_command_line ;;\n"
+                    "*) anaconda_command_line ;;\n"
+                    "esac\n",
+                    " ".join(iso_chain._kernel_arguments(manifest, digest, name)),
+                )
+                self.assertEqual((result.returncode, result.stderr), (0, ""))
+                self.assertEqual(
+                    iso_chain._installer_command_line(manifest, digest, name) + "\n",
+                    result.stdout,
+                )
+
+    def test_build_and_launcher_accept_2047_bytes_and_refuse_2048(self):
+        for label, name, data in self.forms(source="http://10.0.2.2:8000/p"):
+            manifest, digest = self.load(data)
+            line = iso_chain._installer_command_line(manifest, digest, name)
+            # RHEL repeats the source, so the host name takes up an odd remainder.
+            repeats = line.count(manifest.source)
+            self.assertEqual(repeats, 2 if name == "rhel" else 1)
+            room, odd = divmod(2047 - len(line.encode()), repeats)
+            for size in (2047, 2048):
+                with self.subTest(form=label, size=size):
+                    sized = dataclasses.replace(
+                        manifest,
+                        source=manifest.source + "p" * room,
+                        hostname=manifest.host_name + "x" * (odd + size - 2047),
+                    )
+                    line = iso_chain._installer_command_line(sized, digest, name)
+                    self.assertEqual(len(line.encode()), size)
+                    gate = self.load_line(line)
+                    if size == 2047:
+                        iso_chain._check_installer_command_line(sized, digest, name)
+                        self.assertIn("kexec-load: passed\n", gate.stdout)
+                        continue
+                    with self.assertRaisesRegex(iso_chain.ValidationError, "installer kernel"):
+                        iso_chain._check_installer_command_line(sized, digest, name)
+                    self.assertEqual(gate.returncode, 1)
+                    self.assertEqual(gate.stdout, "")
+                    self.assertEqual(gate.stderr, "installer-command-line: failed\n")
+
+    def load_line(self, line):
+        """Run the launcher's execute_kexec on line with a stub kexec that prints when called."""
+        return self.launcher(
+            "kexec() { printf 'kexec called\\n'; }\nexecute_kexec \"$1\"\n", "unused=1", line
+        )
+
+    def test_the_launcher_counts_bytes(self):
+        result = self.load_line("\u00e9" * 1024)
+        self.assertEqual(result.stderr, "installer-command-line: failed\n")
+        self.assertEqual(result.stdout, "")
+
+    def rhel_overflow(self):
+        """Return RHEL data that fits the launcher bound but not the installer's."""
+        profile = rhel_profile()
+        base = "/BaseOS/ppc64le/os"
+        profile["kernel"]["path"] = f"{base}/ppc/ppc64/vmlinuz"
+        profile["initramfs"]["path"] = f"{base}/ppc/ppc64/initrd.img"
+        profile["repository"]["path"] = base
+        source = ftp_source(location="10.0.2.2/")
+        data = rhel_manifest_data(profiles={"rhel": profile}, source=source + "p")
+        manifest, digest = self.load(data)
+        used = len(" ".join(iso_chain._kernel_arguments(manifest, digest, "rhel")).encode()) + 1
+        data["source"] += "p" * (iso_chain.MAX_COMMAND_LINE_BYTES - used)
+        return data
+
+    def test_every_build_command_refuses_a_rhel_line_that_repeats_a_long_source(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        data = self.rhel_overflow()
+        manifest, digest = self.load(data)
+        iso_chain._kernel_arguments(manifest, digest, "rhel")
+        config = root / "manifest.json"
+        config.write_text(json.dumps(data))
+        args = SimpleNamespace(
+            config=config,
+            target=None,
+            base_config=None,
+            output=root / "out.iso",
+            publish_dir=None,
+            publish_url=None,
+            engine="podman",
+        )
+        for command in (
+            iso_chain.validate_configuration,
+            iso_chain.build_iso,
+            iso_chain.container_build,
+        ):
+            with (
+                self.subTest(command=command.__name__),
+                mock.patch("scripts.iso_chain.shutil.which", return_value="/usr/bin/podman"),
+                mock.patch("scripts.iso_chain.subprocess.run") as run,
+                mock.patch("scripts.iso_chain.os.execvp") as execvp,
+                self.assertRaises(iso_chain.ValidationError) as caught,
+            ):
+                command(args)
+            run.assert_not_called()
+            execvp.assert_not_called()
+            self.assertEqual(
+                str(caught.exception),
+                "manifest profiles: installer kernel command line exceeds the 2,048-byte PowerPC "
+                "limit; shorten the source, repository path, hostname or routes (ADR 0042)",
+            )
+
+    def test_a_carried_profile_that_is_not_selected_is_checked(self):
+        data = self.rhel_overflow()
+        data["profiles"]["rocky"] = rocky_profile()
+        data["selected_profile"] = "rocky"
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        config = root / "manifest.json"
+        config.write_text(json.dumps(data))
+        args = SimpleNamespace(config=config, target=None, base_config=None)
+        with self.assertRaisesRegex(iso_chain.ValidationError, "installer kernel command line"):
+            iso_chain._configuration_manifest(args)
+
+
 def write_profile_tree(root: Path) -> dict:
     content = b"ks\n"
     directory = root / "profiles/fedora-44"

@@ -1820,6 +1820,61 @@ def _opensuse_handoff(manifest: Manifest, profile: InstallerProfile) -> list[str
     ]
 
 
+def _anaconda_handoff(
+    manifest: Manifest, profile: InstallerProfile, kickstart: str | None
+) -> list[str]:
+    """Return the dracut and Anaconda line that iso-chain-launch.sh anaconda_command_line emits."""
+    network = manifest.network
+    interface = ipaddress.IPv4Interface(network.address)
+    fields = [
+        str(interface.ip),
+        "",
+        dict(network.routes)["0.0.0.0/0"],
+        str(interface.netmask),
+        manifest.host_name,
+        "iso0",
+        "none",
+    ]
+    repositories = [f"inst.repo={manifest.source}{profile.repository.path}"]
+    if profile.distribution == "rhel":
+        repositories.append(f"inst.addrepo=AppStream,{manifest.source}{_appstream_path(profile)}")
+    return [
+        "inst.text",
+        "rd.neednet=1",
+        f"ifname=iso0:{network.mac}",
+        "ip=" + ":".join(fields),
+        *(f"rd.route={destination}:{gateway}:iso0" for destination, gateway in network.routes),
+        *(f"nameserver={server}" for server in network.dns),
+        *([] if kickstart is None else [f"inst.ks={kickstart}"]),
+        *repositories,
+        "console=hvc0",
+        "ipv6.disable=1",
+    ]
+
+
+def _installer_command_line(manifest: Manifest, digest: str, name: str) -> str:
+    """Return the line the launcher hands to kexec for a carried profile (ADR 0042)."""
+    profile = manifest.profile(name)
+    if profile.distribution == "opensuse":
+        return " ".join(_opensuse_handoff(manifest, profile))
+    if profile.distribution == "ubuntu":
+        label = None if _profile_user_data(manifest, name) is None else _volume_id(digest)
+        return " ".join(_ubuntu_handoff(manifest, profile, label))
+    media = _profile_kickstart(manifest, name)
+    kickstart = None if media is None else f"cdrom:LABEL={_volume_id(digest)}:{media[0].path}"
+    return " ".join(_anaconda_handoff(manifest, profile, kickstart))
+
+
+def _check_installer_command_line(manifest: Manifest, digest: str, name: str) -> None:
+    line = _installer_command_line(manifest, digest, name)
+    if len(line.encode()) + 1 > MAX_COMMAND_LINE_BYTES:
+        _manifest_error(
+            "profiles",
+            "installer kernel command line exceeds the 2,048-byte PowerPC limit; shorten the "
+            "source, repository path, hostname or routes (ADR 0042)",
+        )
+
+
 def _volume_id(digest: str) -> str:
     # Anaconda's bare inst.ks=cdrom:<path> takes the first optical drive holding <path>; the
     # launcher names this label instead. Among built ISOs, equal labels imply equal configs.
@@ -1999,6 +2054,8 @@ def _configuration_manifest(args: argparse.Namespace) -> tuple[Manifest, bytes, 
             _operator_kickstart(profile.operator_text, failure_poweroff=loaded[0].failure_poweroff)
         if profile.distribution not in OPERATOR_STAGED_DISTRIBUTIONS:
             _manifest_error(field, "build does not stage this distribution's file yet (ADR 0034)")
+    for name, _ in loaded[0].profiles:
+        _check_installer_command_line(loaded[0], loaded[2], name)
     return loaded
 
 
