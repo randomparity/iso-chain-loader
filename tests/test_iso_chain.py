@@ -2051,13 +2051,13 @@ class InstallerCommandLineTests(unittest.TestCase):
         manifest, _, digest = iso_chain.load_manifest_bytes(json.dumps(data).encode())
         return manifest, digest
 
-    def launcher(self, script, arguments, *parameters):
+    def launcher(self, script, arguments, *parameters, locale="C"):
         source = iso_chain._dracut_asset("iso-chain-launch.sh")
         functions = source.read_text().removesuffix('main "$@"\n')
         self.assertNotIn('main "$@"', functions)
         return subprocess.run(
             ["/bin/sh", "-c", functions + script, "sh", *parameters],
-            env={**os.environ, "LC_ALL": "C", "ISO_CHAIN_CMDLINE": arguments},
+            env={**os.environ, "LC_ALL": locale, "ISO_CHAIN_CMDLINE": arguments},
             capture_output=True,
             check=False,
             text=True,
@@ -2111,15 +2111,20 @@ class InstallerCommandLineTests(unittest.TestCase):
                     self.assertEqual(gate.stdout, "")
                     self.assertEqual(gate.stderr, "installer-command-line: failed\n")
 
-    def load_line(self, line):
+    def load_line(self, line, locale="C"):
         """Run the launcher's execute_kexec on line with a stub kexec that prints when called."""
         return self.launcher(
-            "kexec() { printf 'kexec called\\n'; }\nexecute_kexec \"$1\"\n", "unused=1", line
+            "kexec() { printf 'kexec called\\n'; }\nexecute_kexec \"$1\"\n",
+            "unused=1",
+            line,
+            locale=locale,
         )
 
     def test_the_launcher_counts_bytes(self):
-        result = self.load_line("\u00e9" * 1024)
-        self.assertEqual(result.stderr, "installer-command-line: failed\n")
+        # A UTF-8 caller, where a shell that counts characters would accept this line. A host
+        # without the locale may add a warning.
+        result = self.load_line("\u00e9" * 1024, locale="en_US.UTF-8")
+        self.assertIn("installer-command-line: failed\n", result.stderr)
         self.assertEqual(result.stdout, "")
 
     def rhel_overflow(self):
