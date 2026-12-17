@@ -8,7 +8,7 @@ setup:
         echo "       install it from https://docs.astral.sh/uv/" >&2
         exit 1
     fi
-    uv venv --allow-existing --python 3.14 .venv
+    uv venv --allow-existing .venv
     uv pip install --require-hashes --python .venv/bin/python -r requirements-dev.lock
     hook_path=$(git rev-parse --git-path hooks/pre-commit)
     if [ -e "$hook_path" ] && ! cmp -s .githooks/pre-commit "$hook_path"; then

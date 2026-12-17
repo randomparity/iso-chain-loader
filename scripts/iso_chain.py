@@ -849,7 +849,7 @@ def _validate_source_host(host: str, field: str) -> None:
         host.encode("ascii")
         ipaddress.IPv4Address(host)
         return
-    except UnicodeEncodeError, ipaddress.AddressValueError:
+    except (UnicodeEncodeError, ipaddress.AddressValueError):
         pass
     if len(host) > 253 or any(DNS_LABEL.fullmatch(label) is None for label in host.split(".")):
         _manifest_error(field, "host must be an ASCII IPv4 address or DNS name")
@@ -1668,7 +1668,7 @@ def _operator_autoinstall(text: str, field: str) -> dict[str, object]:
             for key in ("early-commands", "late-commands")
         ):
             raise ValueError("commands are not arrays")
-    except ValueError, RecursionError:
+    except (ValueError, RecursionError):
         _manifest_error(
             field,
             "must be #cloud-config and one JSON object holding only an autoinstall object, "
@@ -2067,7 +2067,7 @@ def validate_configuration(args: argparse.Namespace) -> None:
             _kernel_arguments(manifest, digest, name)
     except ValidationError:
         raise
-    except OSError, ValueError:
+    except (OSError, ValueError):
         raise ValidationError(
             "configuration JSON or unattended template: unavailable or invalid"
         ) from None
