@@ -881,6 +881,8 @@ launch_opensuse() {
 }
 
 execute_kexec() {
+    # ADR 0042: the kernel keeps 2,048 bytes including the NUL; the build applies the same cap.
+    (LC_ALL=C; [ "${#1}" -lt 2048 ]) || fail 'installer-command-line: failed'
     kexec -l "$workspace/kernel" --initrd="$workspace/initramfs" --command-line="$1" ||
         fail 'kexec-load: failed'
     printf '%s\n' 'kexec-load: passed'

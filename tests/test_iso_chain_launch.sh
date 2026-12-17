@@ -1067,4 +1067,24 @@ test "$(grep -n -x -e 'kexec-exec: started' -e 'ISO_CHAIN: failed stage=launcher
     cut -d: -f2- | tr '\n' ' ')" = 'kexec-exec: started ISO_CHAIN: failed stage=launcher ' ||
     fail "the marker did not follow the last passed gate"
 
+# ADR 0042: an installer line over the PowerPC limit ends before kexec. RHEL repeats the source.
+long_source="http://10.0.2.2/$(printf 'p%.0s' $(seq 1000))"
+long_rhel_cmdline=${rhel_cmdline/iso_chain.source=http:\/\/10.0.2.2 /iso_chain.source=$long_source }
+for opted in yes no; do
+    cmdline=$long_rhel_cmdline
+    [ "$opted" = no ] || cmdline=$cmdline$poweroff_arg
+    run_launcher "eth0" "" 206 "$cmdline"
+    test "$RUN_STATUS" -eq 1 || fail "an over-long installer line did not exit 1"
+    grep -qx 'artifacts: passed' "$RUN_OUTPUT" || fail "an over-long installer line stopped early"
+    if [ "$opted" = yes ]; then
+        assert_failure_end_state installer-command-line
+    else
+        assert_default_failure_unchanged installer-command-line
+    fi
+    if grep -q '^kexec ' "$RUN_CALLS"; then fail "an over-long installer line reached kexec"; fi
+    if grep -q 'ppppp' "$RUN_OUTPUT"; then fail "an over-long installer line was echoed"; fi
+    test -z "$(find "$workspace/run" -mindepth 1 -print -quit)" ||
+        fail "the workspace was not cleaned after an over-long installer line"
+done
+
 printf 'launcher shell tests: passed\n'
