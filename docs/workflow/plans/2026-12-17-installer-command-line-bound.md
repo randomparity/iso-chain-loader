@@ -81,14 +81,16 @@ Steps:
 2. Make this the first statement of `execute_kexec`, with a comment naming ADR 0042 and the NUL:
    `(LC_ALL=C; [ "${#1}" -lt 2048 ]) || fail 'installer-command-line: failed'`. The initramfs
    installs no `wc`, and `LC_ALL=C` makes `${#1}` count bytes.
-3. Run both green commands, then `just check`; commit.
+3. Run both green commands. Then show the tests bite with one controlled fault at a time, reverting
+   each: change one token of a launcher line function, move the launcher cap by one byte, and move
+   the Python cap by one byte. Run `just check`; commit.
 
 ## Task 3: Documentation and proof
 
 Files: the Status sections of `docs/adr/0036-*` and `docs/adr/0038-*` (one note each, the only edit
 a merged ADR permits), `docs/guides/verification.md` (stage table), `docs/guides/rhel.md` (why a
-long source is refused), `AGENTS.md` (bound), `docs/experiments/` record, README experiment list if
-it names each record, `.secrets.baseline` only if covered lines move.
+long source is refused), `AGENTS.md` (bound), `docs/experiments/` record,
+`.secrets.baseline` only if covered lines move.
 
 Verification:
 
