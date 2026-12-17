@@ -172,9 +172,10 @@ system. The local checks and continuous integration workflow do not build or
 validate bootable media.
 
 To prepare a release, replace `(unreleased)` in the first [changelog](CHANGELOG.md) section with the
-date, merge that change, and run `just build-wheel DIR` on the merged commit. The first release also
-replaces the statement in [Install](#install) that none is published. The maintainer then tags the
-commit `vX.Y.Z` and attaches the wheel to the GitHub release
+date, merge that change, and run `just setup` and `just build-wheel DIR` on the merged commit, so
+that the locked build backend makes the wheel. The first release also replaces the statement in
+[Install](#install) that none is published. The maintainer then tags the commit `vX.Y.Z` and
+attaches the wheel to the GitHub release
 ([ADR 0043](docs/adr/0043-package-the-cli-as-an-installable-wheel.md)).
 
 Fedora installer launcher
