@@ -236,19 +236,23 @@ stages end in power-off on pSeries/POWER9; native PowerVM is unproven.
 The marker check is a per-line search over the visible console (escape sequences and the service
 prefix removed). On a shared serial console, kernel output can land inside another writer's line, and
 a marker split that way would not match. That has not been reproduced, and the verifiers do not
-collapse line breaks to look for it: a failed install is refused by other checks that do not read the
-marker, and this guide records them as the accepted answer instead of a tolerant check.
+collapse line breaks to look for it ([ADR 0039](../adr/0039-end-failed-kickstart-installs-in-poweroff-on-request.md)
+treats the power-off as the signal). A failed install is refused by other checks that do not read
+the marker, and this guide records them as the accepted answer instead of a tolerant check.
 
 | Check | What it requires | Why a failed run is refused |
 | --- | --- | --- |
-| Installer reboot, every install verifier | Exactly one kernel `reboot: Restarting system` line and no `reboot: Power down` line | The marker hook powers the guest off, so a failed run has no restart line |
-| Installed-disk boot, every install verifier | One installed-disk handoff and no launcher line; on non-operator media also the installed system's login prompt after it | A failed run does not reach the installed disk. Operator media record only the handoff and prove no login ([ADR 0034](../adr/0034-carry-operator-installer-configuration-in-the-manifest.md)) |
+| Installer reboot, Rocky, Ubuntu and Fedora operator media | Exactly one kernel `reboot: Restarting system` line and no `reboot: Power down` line | The marker hook powers the guest off, so a failed run has no restart line |
+| Installed-disk boot, same verifiers | One installed-disk handoff and no launcher line; on non-operator media also the installed system's login prompt after it | A failed run is not expected to reach the installed disk. Operator media record only the handoff and prove no login ([ADR 0034](../adr/0034-carry-operator-installer-configuration-in-the-manifest.md)) |
 | Launcher log verifier | The ordered success markers, and no `<stage>: failed` line or line with `failed` or `emergency` between `ISO_CHAIN: configuration passed` and `kexec-exec: started` | `fail` prints its own `<stage>: failed` line before the marker |
 
-Limits: the reboot and login lines are single-line matches too, so interleaving fails them closed
-(the run is refused, never passed), and a split `failed` or `emergency` word can escape the launcher
-check's own line search. A run refused by these checks cites their messages, not the marker. This
-records existing behavior only; no verifier or test changed.
+Limits: Fedora carried-Kickstart media have no failure hook (see below) and skip the first two
+checks; their verifier reads the installed boot identity instead. The reboot and login lines are
+single-line matches too, so interleaving fails them closed (the run is refused, never passed). A
+split `failed` or `emergency` word can escape the launcher check's own line search, though a log
+without its success markers, such as `kexec-exec: started`, is refused anyway. A run refused by
+these checks cites their messages, not the marker. This records existing behavior only; no verifier
+or test changed.
 
 ### Kickstart installers
 
