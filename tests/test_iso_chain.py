@@ -1740,7 +1740,6 @@ class ManifestV4Tests(unittest.TestCase):
             "%on error\n",
             "echo %onerror\n",
             "reboot # %onerror\n",
-            '%"onerror\n',
             "%pre\n  # %onerror\n%end\n",
         )
         for text in declared:
@@ -1776,6 +1775,47 @@ class ManifestV4Tests(unittest.TestCase):
                     self.load(self.operator_data(text, failure_poweroff=True))
                 self.load(self.operator_data(text))
         self.load(self.operator_data("# %include x\n%includes\n", failure_poweroff=True))
+
+    def test_failure_poweroff_refuses_traceback_and_unreadable_section_lines(self):
+        canary = "PRIVATE_OPERATOR_CANARY"
+        cases = {
+            "must not declare %traceback when failure_poweroff": (
+                "%traceback\n%end\n",
+                " \t%traceback --erroronfail\n",
+                '"%traceback"\n',
+                "%trace'back'\n",
+                "reboot\n%pre\ncat <<EOF\n%traceback\nEOF\n%end\n",
+            ),
+            "must not contain a % line that cannot be read": (
+                '%"onerror\n',
+                "%onerror 'x\n",
+                '%traceback "x\n',
+                '  %post "x\n',
+                "%pre\ncat <<EOF\n%it's\nEOF\n%end\n",
+            ),
+        }
+        for message, texts in cases.items():
+            for text in texts:
+                with self.subTest(text=text):
+                    with self.assertRaisesRegex(iso_chain.ValidationError, message) as caught:
+                        self.load(self.operator_data(text + f"# {canary}\n", failure_poweroff=True))
+                    self.assertNotIn(canary, str(caught.exception))
+                    self.load(self.operator_data(text))
+        near_miss = (
+            "# %traceback\n",
+            "%tracebacks\n",
+            "%traceback-x\n",
+            "%TraceBack\n",
+            "echo %traceback\n",
+            "reboot # %traceback\n",
+            "echo it's\n",
+            '# %"unbalanced\n',
+            "reboot # it's\n",
+        )
+        for text in near_miss:
+            with self.subTest(text=text):
+                manifest = self.load(self.operator_data(text, failure_poweroff=True))[0]
+                self.assertEqual(manifest.profile("rocky").operator_text, text)
 
     def test_failure_poweroff_refusal_runs_before_any_external_command(self):
         path = self.root / "manifest.json"

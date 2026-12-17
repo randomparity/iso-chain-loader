@@ -1101,15 +1101,15 @@ def _failure_poweroff(root: dict[str, object]) -> bool:
     return True
 
 
-def _kickstart_first_word(line: str) -> str:
-    """Return the first word of a line as pykickstart reads a section or inclusion line."""
+def _kickstart_first_word(line: str) -> str | None:
+    """Return a line's first word as pykickstart reads it; None for an unreadable % line."""
     stripped = line.strip()
     if stripped.startswith("%ksappend"):  # pykickstart's preprocessor matches the prefix
         return "%ksappend"
     try:
         words = shlex.split(stripped, comments=True)
     except ValueError:  # an unbalanced quote is a Kickstart syntax error before any hook runs
-        return ""
+        return None if stripped.startswith("%") else ""
     return words[0] if words else ""
 
 
@@ -1131,6 +1131,16 @@ def _refuse_operator_failure_hook(profiles: tuple[tuple[str, InstallerProfile], 
         if "%onerror" in words:
             _manifest_error(
                 field, "must not declare %onerror when failure_poweroff is set (ADR 0039)"
+            )
+        if "%traceback" in words:
+            _manifest_error(
+                field, "must not declare %traceback when failure_poweroff is set (ADR 0041)"
+            )
+        if None in words:
+            _manifest_error(
+                field,
+                "must not contain a % line that cannot be read as a section header when "
+                "failure_poweroff is set (ADR 0041)",
             )
         if words & {"%include", "%ksappend"}:
             _manifest_error(
