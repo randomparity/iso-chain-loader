@@ -125,7 +125,8 @@ composition is a fixed `%pre` blank-disk guard (exactly one non-optical disk, ze
 MiB), your text unchanged, then a last `%post` that sets `iso_chain_installed=1` in
 `/boot/grub2/grubenv`; the file may not exceed 1 MiB once composed. The ISO's menu then boots only a
 marked disk. With `failure_poweroff: true` the composition also ends with the fixed `cmdline` and
-`%onerror` failure block, and the build refuses a file with a line that starts `%onerror`,
+`%onerror` failure block, the guard starts a watcher for the operator failures that block misses, and
+the build refuses a file with a line that starts `%onerror`,
 `%traceback`, `%include` or `%ksappend`, or starts `%` and cannot be tokenized ([failure end state](verification.md#failure-end-state)).
 
 You own what the file does. Replace the starter's placeholder user and key; the file owns users,
