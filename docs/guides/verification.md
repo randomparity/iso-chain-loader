@@ -239,9 +239,9 @@ jq -r .hostname MANIFEST
 cat "$PRIVATE/root/etc/hostname"
 ```
 
-`root.img` is about the size of the disk and holds the whole installed root filesystem. Keep
-`$PRIVATE` under `umask 077` on storage with that much free space, and remove `root.img` and `root`
-once the name is read.
+`root.img` is about the virtual disk's size, not the qcow2 file's, so a tmpfs `/tmp` may not hold
+it, and it holds the whole installed root filesystem. Keep `$PRIVATE` under `umask 077` on storage
+with that much free space, and remove `root.img` and `root` once the name is read.
 
 The [host name record](../experiments/2026-12-17-fedora-opensuse-host-names.md) holds one QEMU run of
 each distribution.

@@ -96,9 +96,10 @@ Raw manifests, media, logs, captures and disks remain in private storage.
 
 The first openSUSE installation used the same ISO, with a private `autoinst.xml` served in the
 repository root, which linuxrc reads by itself. The file set no host name and no network. Its disk held
-`node-s` and a newline. YaST's log shows the full name in the installer and the same copy of
-`/etc/hostname` to the target, then AutoYaST's network step exporting `"hostname"=>"node-s"` and
-running `hostname node-s`. So the launcher passed the full name and AutoYaST shortened it. That path
+`node-s` and a newline. YaST's log shows the full name read from `install.inf`, and one second later
+AutoYaST's network export already holding `"hostname"=>"node-s"`. Fifteen minutes later it shows
+the same copy of `/etc/hostname` to the target, then `hostname node-s`. So the launcher passed the
+full name and AutoYaST's network configuration shortened it. That path
 is not supported: the openSUSE guide tells the operator to stop when it starts, and the HTTP evidence
 refuses a served `autoinst.xml`. An unattended openSUSE mode would have to set the full name itself.
 

@@ -21,7 +21,8 @@ system keeps it or tells the collector to look.
   initramfs from a copy made at install time. The run must show the line only before
   `Switching root`; if one follows it, return to this decision. openSUSE has no install verifier.
 - Add the procedure to `docs/guides/verification.md`, a pointer in `docs/guides/opensuse.md` that
-  `smoke` leaves no installed disk, and one record under `docs/experiments/`.
+  `smoke` leaves no installed disk, one record under `docs/experiments/`, and its entry in each
+  guide's proof list.
 
 No ownership transition is needed. Out of scope: an openSUSE verifier check or unattended mode,
 fixture edits, RHEL (#97) and native PowerVM.
@@ -40,7 +41,8 @@ fixture edits, RHEL (#97) and native PowerVM.
 ## Success
 
 1. Each arm's record states the manifest name, the `/etc/hostname` bytes read, whether they match,
-   and the disk's SHA-256, equal before and after the read.
+   and the disk's SHA-256, equal before and after the read. The interactive openSUSE arm took
+   none before its read; its record says so.
 2. The record states the per-distribution decision with console evidence for Fedora.
 3. The guide's commands, run as written on the final disks, print the installed name, and it says
    that a difference from the manifest fails the check.
