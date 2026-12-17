@@ -24,8 +24,8 @@ system keeps it or tells the collector to look.
 - Add the procedure to `docs/guides/verification.md`, a pointer in `docs/guides/opensuse.md` that
   `smoke` leaves no installed disk, and one record under `docs/experiments/`.
 
-No ownership transition is needed. Out of scope: an openSUSE
-verifier check or unattended mode, fixture edits, RHEL (#97) and native PowerVM (#6).
+No ownership transition is needed. Out of scope: an openSUSE verifier check or unattended mode,
+fixture edits, RHEL (#97) and native PowerVM.
 
 ### Failure model
 
