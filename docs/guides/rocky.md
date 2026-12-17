@@ -159,7 +159,7 @@ guard (exactly one non-optical disk, zero first and last MiB), your text unchang
 once composed. The ISO's menu then boots only a marked disk. With `failure_poweroff: true` the
 composition also ends with the fixed `cmdline` and
 `%onerror` failure block, and the build refuses a file with a line that starts `%onerror`,
-`%include` or `%ksappend` ([failure end state](verification.md#failure-end-state)).
+`%traceback`, `%include` or `%ksappend`, or starts `%` and cannot be tokenized ([failure end state](verification.md#failure-end-state)).
 
 The file owns users, root, privileges, host name, installed network and partitioning; the tool does
 not read or check it. Install GRUB to the one disk, close every section with `%end`, end with
