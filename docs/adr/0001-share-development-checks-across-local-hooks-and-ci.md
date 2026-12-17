@@ -4,6 +4,9 @@
 
 Accepted
 
+> **Amended by [ADR 0043](0043-package-the-cli-as-an-installable-wheel.md)** (2026-12-17):
+> development uses Python 3.12, and CI also runs 3.14.
+
 ## Context
 
 The repository has no repeatable setup, local checks, or continuous integration. The first

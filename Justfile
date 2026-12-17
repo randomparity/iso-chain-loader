@@ -8,7 +8,7 @@ setup:
         echo "       install it from https://docs.astral.sh/uv/" >&2
         exit 1
     fi
-    uv venv --allow-existing --python 3.14 .venv
+    uv venv --allow-existing .venv
     uv pip install --require-hashes --python .venv/bin/python -r requirements-dev.lock
     hook_path=$(git rev-parse --git-path hooks/pre-commit)
     if [ -e "$hook_path" ] && ! cmp -s .githooks/pre-commit "$hook_path"; then
@@ -74,6 +74,17 @@ fix:
 check-tests:
     bash tests/test_iso_chain_launch.sh
     .venv/bin/python -m unittest discover -s tests -v
+
+# Build the wheel of the committed tree into an existing or new directory.
+build-wheel output:
+    #!/bin/sh
+    set -eu
+    source=$(mktemp -d)
+    trap 'rm -r "$source"' EXIT HUP INT TERM
+    git archive --output "$source/source.tar" HEAD
+    tar -x -f "$source/source.tar" -C "$source"
+    uv build --wheel --no-build-isolation --offline --python .venv/bin/python \
+        --out-dir {{ quote(output) }} "$source"
 
 build-initramfs-image:
     #!/bin/sh

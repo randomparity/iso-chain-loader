@@ -15,6 +15,9 @@ jobs:
         os:
           - ubuntu-latest
           - macos-latest
+        python:
+          - "3.12"
+          - "3.14"
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out repository
@@ -25,7 +28,7 @@ jobs:
         uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4
         with:
           version: "0.12.12"
-          python-version: "3.14"
+          python-version: ${{ matrix.python }}
           enable-cache: true
       - name: Set up just
         # extractions/setup-just v4

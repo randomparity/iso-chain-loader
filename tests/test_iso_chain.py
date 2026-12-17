@@ -17,6 +17,7 @@ import sys
 import tempfile
 import threading
 import time
+import tomllib
 import unittest
 import urllib.error
 import urllib.request
@@ -10403,6 +10404,126 @@ class CLIHelpTests(unittest.TestCase):
                 tokens = shlex.split(example)
                 self.assertEqual(tokens[:2], ["python", "scripts/iso_chain.py"])
                 self.assertEqual(parser.parse_args(tokens[2:]).command, name)
+
+
+BUILD_WHEEL = "import sys; from setuptools import build_meta; build_meta.build_wheel(sys.argv[1])"
+
+
+def asset_tree(root):
+    """Map each file below root to its bytes and owner-execute bit."""
+    return {
+        str(path.relative_to(root)): (path.read_bytes(), bool(path.stat().st_mode & 0o100))
+        for path in root.rglob("*")
+        if path.is_file()
+    }
+
+
+class InstalledCommandTests(unittest.TestCase):
+    """Build the wheel from this tree, install it alone, and run it with no checkout in reach."""
+
+    @classmethod
+    def setUpClass(cls):
+        root = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
+        environment = root / "environment"
+        with tempfile.TemporaryDirectory(dir=root) as temporary:
+            source = Path(temporary)
+            (source / "scripts").mkdir()
+            for name in ("pyproject.toml", "scripts/iso_chain.py"):
+                shutil.copy2(REPOSITORY / name, source / name)
+            shutil.copytree(REPOSITORY / "assets", source / "assets")
+            wheels = source / "wheels"
+            wheels.mkdir()
+            cls.run_checked([sys.executable, "-c", BUILD_WHEEL, str(wheels)], cwd=source)
+            cls.run_checked([sys.executable, "-m", "venv", str(environment)])
+            pip = [str(environment / "bin/python"), "-m", "pip", "--isolated", "install"]
+            (wheel,) = wheels.iterdir()
+            cls.run_checked([*pip, "--no-index", "--no-deps", "--no-cache-dir", str(wheel)])
+        cls.bin = environment / "bin"
+
+    @staticmethod
+    def run_checked(command, cwd=None):
+        result = subprocess.run(
+            command, cwd=cwd, check=False, capture_output=True, text=True, timeout=120
+        )
+        if result.returncode != 0:
+            raise AssertionError(f"{command} failed:\n{result.stdout}{result.stderr}")
+
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def installed(self, program, *arguments):
+        return subprocess.run(
+            [str(self.bin / program), *arguments],
+            cwd=self.root,
+            env={"PATH": "", "LC_ALL": "C.UTF-8"},
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+    def test_validates_unattended_configuration_with_the_packaged_templates(self):
+        for name in ("rocky-unattended", "rhel-unattended", "ubuntu-unattended"):
+            with self.subTest(example=name):
+                config = self.root / f"{name}.json"
+                shutil.copyfile(REPOSITORY / "examples" / config.name, config)
+                result = self.installed("iso-chain", "validate-config", "--config", str(config))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("renderability: passed", result.stdout)
+
+    def test_carries_every_asset_with_its_bytes_and_execute_bit(self):
+        code = "from iso_chain_loader import iso_chain; print(iso_chain.ASSETS)"
+        result = self.installed("python", "-c", code)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        packaged = asset_tree(Path(result.stdout.rstrip("\n")))
+        self.assertEqual(packaged, asset_tree(REPOSITORY / "assets"))
+        self.assertTrue(packaged["dracut/iso-chain-launch.sh"][1])
+
+    def test_container_commands_refuse_an_installed_copy_before_any_other_check(self):
+        build = ["--kernel", "k", "--initramfs", "i", "--profiles", "p", "--config", "absent"]
+        for command, arguments in (
+            ("container-build", [*build, "--output", "a.iso"]),
+            ("container-prepare-initramfs", ["--output-dir", "absent"]),
+        ):
+            with self.subTest(command=command):
+                result = self.installed("iso-chain", command, *arguments)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
+                self.assertIn(f"error: {command} needs a repository checkout", result.stderr)
+                self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_help_examples_name_the_installed_command(self):
+        for arguments in (["--help"], ["validate-config", "--help"]):
+            with self.subTest(arguments=arguments):
+                result = self.installed("iso-chain", *arguments)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue(result.stdout.startswith("usage: iso-chain "), result.stdout)
+                self.assertIn("Example:\n  iso-chain ", result.stdout)
+                self.assertNotIn("scripts/iso_chain.py", result.stdout)
+
+
+class ReleaseMetadataTests(unittest.TestCase):
+    def setUp(self):
+        self.metadata = tomllib.loads((REPOSITORY / "pyproject.toml").read_text())
+
+    def test_backend_is_one_locked_pin_and_the_runtime_has_no_dependencies(self):
+        (backend,) = self.metadata["build-system"]["requires"]
+        self.assertIn(backend, (REPOSITORY / "requirements-dev.in").read_text().splitlines())
+        self.assertIn(f"\n{backend} \\\n", (REPOSITORY / "requirements-dev.lock").read_text())
+        self.assertNotIn("dependencies", self.metadata["project"])
+
+    def test_changelog_opens_with_this_version_and_its_supported_formats(self):
+        section = (REPOSITORY / "CHANGELOG.md").read_text().split("\n## ")[1]
+        self.assertEqual(section.split()[0], self.metadata["project"]["version"])
+        rows = dict(re.findall(r"^\| ([^|]+) \| ([^|]+) \|", section, re.MULTILINE))
+        source = (REPOSITORY / "scripts/iso_chain.py").read_text()
+        self.assertEqual(
+            set(re.findall(r"`(iso-chain-[a-z]+-v\d+)`", " ".join(rows.values()))),
+            set(re.findall(r'"(iso-chain-[a-z]+-v\d+)"', source)),
+        )
+        self.assertEqual(rows["Manifest"], f"`version` {manifest_data()['version']}")
+        for name in ("Evidence record", "Install `result.json`"):
+            self.assertEqual(rows[name], "`version` 1")
 
 
 class AgentSkillTests(unittest.TestCase):

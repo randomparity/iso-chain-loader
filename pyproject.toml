@@ -1,6 +1,29 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "iso-chain-loader"
+version = "0.1.0"
+description = "Build and exercise a ppc64le POWER9 optical bootstrap chain"
+requires-python = ">=3.12"
+
+[project.scripts]
+iso-chain = "iso_chain_loader.iso_chain:main"
+
+[tool.setuptools]
+include-package-data = false
+packages = ["iso_chain_loader", "iso_chain_loader.assets"]
+
+[tool.setuptools.package-dir]
+iso_chain_loader = "scripts"
+"iso_chain_loader.assets" = "assets"
+
+[tool.setuptools.package-data]
+"iso_chain_loader.assets" = ["**/*"]
+
 [tool.ruff]
 line-length = 100
-target-version = "py314"
 
 [tool.rumdl]
 line-length = 100

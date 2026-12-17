@@ -7,7 +7,7 @@ guide; the [support matrix](../../README.md#support-matrix) links them.
 ## Validate configuration offline
 
 Before preparing artifacts or building media, check a private manifest's content and local
-renderability with Python 3.14 and this checkout's built-in unattended templates:
+renderability with Python 3.12 or later and the built-in unattended templates:
 
 ```sh
 python scripts/iso_chain.py validate-config --config manifest.json
@@ -137,8 +137,8 @@ and one for the initramfs on Docker Desktop for macOS arm64, the verified host. 
 `binfmt_misc` handler; neither has been verified here. The launcher initramfs carries the virtio
 drivers for QEMU and `ibmveth`, `ibmvscsi`, `sr_mod`, and `isofs` for PowerVM partitions.
 
-On a ppc64le Linux host with Python 3.14, dracut, systemd, iproute, curl, and the matching kernel
-modules, run the same step directly:
+On a ppc64le Linux host with Python 3.12 or later, dracut, systemd, iproute, curl, and the
+matching kernel modules, run the same step directly:
 
 ```sh
 sudo python3 scripts/iso_chain.py prepare-initramfs --kernel-version VERSION --output FILE
