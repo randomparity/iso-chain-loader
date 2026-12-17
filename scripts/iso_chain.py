@@ -132,7 +132,12 @@ MEMORY_EVIDENCE = re.compile(
     r"memory: passed memtotal_mib=([0-9]+) memavailable_mib=([0-9]+) "
     r"run_available_bytes=([0-9]+)"
 )
-DRACUT_ASSETS = Path(__file__).resolve().parent.parent / "assets/dracut"
+REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
+# ADR 0043: the wheel carries assets/ beside this file; a checkout keeps it beside scripts/.
+PACKAGED_ASSETS = Path(__file__).resolve().parent / "assets"
+INSTALLED = PACKAGED_ASSETS.is_dir()
+ASSETS = PACKAGED_ASSETS if INSTALLED else REPOSITORY_ROOT / "assets"
+DRACUT_ASSETS = ASSETS / "dracut"
 KERNEL_MODULES = Path("/usr/lib/modules")
 DRACUT_FLAGS = ("--no-hostonly", "--reproducible", "--include", "--install", "--force-drivers")
 # The disk guard counts the disks these and other included drivers expose (ADR 0018) and refuses a
@@ -168,10 +173,9 @@ CONTAINER_INITRAMFS_SCRIPT = (
     '[ ! -e "$output/vmlinuz" ] || { echo "error: output already exists" >&2; exit 2; }\n'
     'cp "/usr/lib/modules/$version/vmlinuz" "$output/vmlinuz"\n'
 )
-REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
-ROCKY_KICKSTART = REPOSITORY_ROOT / "assets/kickstart/rocky-9.8-unattended.ks"
-RHEL_KICKSTART = REPOSITORY_ROOT / "assets/kickstart/rhel-unattended.ks"
-UBUNTU_AUTOINSTALL = REPOSITORY_ROOT / "assets/autoinstall/ubuntu-26.04.1.json"
+ROCKY_KICKSTART = ASSETS / "kickstart/rocky-9.8-unattended.ks"
+RHEL_KICKSTART = ASSETS / "kickstart/rhel-unattended.ks"
+UBUNTU_AUTOINSTALL = ASSETS / "autoinstall/ubuntu-26.04.1.json"
 # ADR 0034: operator installer configuration, refused where YAML 1.1 or str.splitlines would not
 # read it literally. Only TAB and LF remain of the C0 and C1 controls.
 OPERATOR_FIELDS = {"ubuntu": "operator_user_data"} | dict.fromkeys(
@@ -2158,6 +2162,14 @@ def build_iso(args: argparse.Namespace) -> bytes:
     return media_result(manifest, digest, iso_sha256, iso_size, url)
 
 
+def _require_checkout(command: str) -> None:
+    if INSTALLED:
+        raise ValidationError(
+            f"{command} needs a repository checkout, which it mounts in the container; "
+            "run scripts/iso_chain.py from one"
+        )
+
+
 def _container_engine(requested: str | None) -> str:
     considered = CONTAINER_ENGINES if requested is None else (requested,)
     for name in considered:
@@ -2272,6 +2284,7 @@ def _require_container_image(
 
 
 def container_build(args: argparse.Namespace) -> None:
+    _require_checkout("container-build")
     engine = _container_engine(args.engine)
     command = container_build_command(args, engine)
     _require_container_image(engine, args.image, "Containerfile", None)
@@ -2310,6 +2323,7 @@ def container_prepare_initramfs_command(args: argparse.Namespace, engine: str) -
 
 
 def container_prepare_initramfs(args: argparse.Namespace) -> None:
+    _require_checkout("container-prepare-initramfs")
     engine = _container_engine(args.engine)
     command = container_prepare_initramfs_command(args, engine)
     _require_container_image(engine, args.image, "Containerfile.initramfs", "linux/ppc64le")
@@ -4680,7 +4694,7 @@ def parser(*, json_errors: bool = False) -> argparse.ArgumentParser:
         description=(
             "Read either --config or both --target and --base-config. Check manifest content,\n"
             "profile/login compatibility, unattended rendering and launcher argument limits\n"
-            "for every carried profile using Python and the checkout's built-in templates.\n"
+            "for every carried profile using Python and the built-in unattended templates.\n"
             "No network, subprocesses or output artifacts. Prints completed checks and proof\n"
             "limits as text; failures print a safe error to stderr and exit 2. Artifact\n"
             "files/digests, source reachability, build, boot and install are not checked."
@@ -4724,6 +4738,7 @@ def parser(*, json_errors: bool = False) -> argparse.ArgumentParser:
         help="Build a launcher ISO in the prepared builder image",
         description=(
             "Run build in a prebuilt container image (prepare with just build-image).\n"
+            "Needs a repository checkout; an installed iso-chain refuses it.\n"
             "Requires podman or docker; input mounts are read-only and the output parent is\n"
             "writable. Use --config or both --target and --base-config, and --output or\n"
             "both --publish-dir and --publish-url. Bound manifests require publication with\n"
@@ -4796,9 +4811,10 @@ def parser(*, json_errors: bool = False) -> argparse.ArgumentParser:
         help="Prepare the launcher kernel and initramfs in a container",
         description=(
             "Run the prebuilt linux/ppc64le initramfs image using podman or docker (prepare\n"
-            "with just build-initramfs-image). Writes vmlinuz and initramfs.img to an\n"
-            "existing directory; refuses either existing name. Build diagnostics are\n"
-            "streamed; no JSON result."
+            "with just build-initramfs-image). Needs a repository checkout; an installed\n"
+            "iso-chain refuses it. Writes vmlinuz and initramfs.img to an existing\n"
+            "directory; refuses either existing name. Build diagnostics are streamed; no\n"
+            "JSON result."
         ),
         epilog=(
             "Example:\n  python scripts/iso_chain.py container-prepare-initramfs --output-dir out"
@@ -5436,6 +5452,9 @@ def parser(*, json_errors: bool = False) -> argparse.ArgumentParser:
         command.add_argument(
             "--json", action="store_true", help="Emit an iso-chain-report-v1 JSON report"
         )
+    if INSTALLED:
+        for command in (result, *commands.choices.values()):
+            command.epilog = command.epilog.replace("python scripts/iso_chain.py", "iso-chain")
 
     return result
 
