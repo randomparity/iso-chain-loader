@@ -3313,6 +3313,31 @@ EXPECTED_GUARD_TRAP = (
     '{ printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console || :; '
     "systemctl poweroff --force || :; echo o >/proc/sysrq-trigger; }' EXIT\n"
 )
+EXPECTED_WATCH = """\
+# ADR 0044: Anaconda runs no %onerror after a failed %pre or %post script or a command error, so
+# watch for both from outside it.
+(
+    trap '' HUP
+    set +eu
+    while sleep 2; do
+        failed=
+        for line in $(sed -n 's/.*Error code [0-9-]* running the kickstart script at line \
+\\([0-9]*\\)$/\\1/p' /tmp/anaconda.log); do
+            sed -n "${line}p" /run/install/ks.cfg |
+                grep -Eq '^[^#]*[[:space:]]--erroronfail([[:space:]]|$)' && failed=1
+        done
+        case "$(tmux list-panes -t anaconda:main -F '#{pane_dead} #{pane_dead_status}')" in
+        '1 0') [ -n "$failed" ] || exit ;;
+        '1 '*) failed=1 ;;
+        esac
+        [ -n "$failed" ] || continue
+        [ "$(systemctl is-system-running)" != stopping ] || exit
+        printf "\\nISO_CHAIN: failed stage=installer\\n" >/dev/console || :
+        systemctl poweroff --force || :; echo o >/proc/sysrq-trigger
+        exit
+    done
+) </dev/null >/dev/null 2>&1 &
+"""
 
 
 def armed(text):
@@ -3583,20 +3608,81 @@ class OperatorKickstartTests(unittest.TestCase):
         self.assertNotIn(b"%onerror", plain)
         self.assertEqual(
             iso_chain._operator_kickstart(text, failure_poweroff=True),
-            armed(plain.decode()).encode() + EXPECTED_FAILURE_HOOK.encode(),
+            armed(plain.decode()).replace("%end\n", EXPECTED_WATCH + "%end\n", 1).encode()
+            + EXPECTED_FAILURE_HOOK.encode(),
         )
         self.assertEqual(
-            iso_chain._operator_kickstart(text, failure_poweroff=True).count(b"trap "), 2
+            iso_chain._operator_kickstart(text, failure_poweroff=True).count(b"' EXIT"), 2
         )
         own = "%pre\nset -eu\nfalse\n%end\n"
         composed = iso_chain._operator_kickstart(own, failure_poweroff=True).decode()
-        self.assertEqual(composed.count("trap "), 2)
+        self.assertEqual(composed.count("' EXIT"), 2)
         self.assertIn(own, composed)
         with self.assertRaisesRegex(iso_chain.ValidationError, "^composed Kickstart exceeds"):
             overhead = len(iso_chain._operator_kickstart("\n", failure_poweroff=True)) - 1
             iso_chain._operator_kickstart(
                 "x" * (1024 * 1024 - overhead) + "\n", failure_poweroff=True
             )
+
+    def run_watcher(self, header, *, log="", pane="0 ", system="running"):
+        """Run the composed watcher against fake installer state; return its console and power-off."""
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        composed = iso_chain._operator_kickstart("reboot\n", failure_poweroff=True).decode()
+        script = composed[composed.index("(\n    trap") : composed.index("%end\n")]
+        for path in (
+            "/tmp/anaconda.log",
+            "/run/install/ks.cfg",
+            "/dev/console",
+            "/proc/sysrq-trigger",
+        ):
+            self.assertIn(path, script)
+            (root / Path(path).name).write_text("")
+            script = script.replace(path, str(root / Path(path).name))
+        (root / "anaconda.log").write_text(log)
+        (root / "ks.cfg").write_text(f"text\n{header}\nfalse\n%end\n")
+        # The third sleep fails, so a watcher that sees nothing also ends.
+        tools = {
+            "sleep": f'echo x >>"{root}/ticks"; [ "$(wc -l <"{root}/ticks")" -lt 3 ]',
+            "tmux": f"echo '{pane}'",
+            "systemctl": f'[ "$1" != poweroff ] || echo "$*" >>"{root}/off"; echo {system}',
+        }
+        (root / "bin").mkdir()
+        for name, body in tools.items():
+            (root / "bin" / name).write_text(f"#!/bin/sh\n{body}\n")
+            (root / "bin" / name).chmod(0o755)
+        subprocess.run(
+            ["/bin/sh", "-c", f"set -eu\n{script}wait"],
+            env={"PATH": f"{root}/bin:/usr/bin:/bin"},
+            timeout=30,
+            check=True,
+        )
+        off = (root / "off").read_text() if (root / "off").exists() else ""
+        return (root / "console").read_text(), off, (root / "sysrq-trigger").read_text()
+
+    def test_watcher_powers_off_only_after_a_fatal_anaconda_failure(self):
+        failed = "16:06:07,648 ERR kickstart.script: Error code 1 running the kickstart script at"
+        log = f"16:06:01,000 INF main: started\n{failed} line 2\n"
+        fired = ("\nISO_CHAIN: failed stage=installer\n", "poweroff --force\n", "o\n")
+        silent = ("", "", "")
+        fatal = "%post --erroronfail"
+        for name, header, state, expected in (
+            ("fatal script", fatal, {"log": log}, fired),
+            ("option order", "%pre --log=/x --erroronfail # why", {"log": log}, fired),
+            ("several failures", fatal, {"log": f"{failed} line 1\n{log}"}, fired),
+            ("dead pane", "%post", {"pane": "1 1"}, fired),
+            ("killed pane", "%post", {"pane": "1 "}, fired),
+            ("fatal script, clean exit", fatal, {"log": log, "pane": "1 0"}, fired),
+            ("running install", fatal, {}, silent),
+            ("finished install", fatal, {"pane": "1 0"}, silent),
+            ("tolerated script", "%post", {"log": log}, silent),
+            ("flag in a comment", "%post # not --erroronfail", {"log": log}, silent),
+            ("flag in a value", "%post --log=/x/--erroronfail", {"log": log}, silent),
+            ("longer word", "%post --erroronfail-x", {"log": log}, silent),
+            ("no tmux session", "%post", {"pane": ""}, silent),
+            ("shutdown", fatal, {"log": log, "pane": "1 1", "system": "stopping"}, silent),
+        ):
+            with self.subTest(name):
+                self.assertEqual(self.run_watcher(header, **state), expected)
 
     def test_media_carries_the_hook_for_each_operator_distribution(self):
         for name, factory, profile in (

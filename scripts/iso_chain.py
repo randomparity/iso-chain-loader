@@ -216,6 +216,35 @@ FAILURE_KICKSTART_TRAP = (
     f'trap \'status=$?; [ "$status" -eq 0 ] || {{ {FAILURE_KICKSTART_MARKER}; '
     f"{FAILURE_KICKSTART_POWEROFF}; }}' EXIT\n"
 )
+# ADR 0044: the operator's own scripts stay untouched, so the guard leaves this watcher behind it.
+# It reads what Anaconda reports (the failed script's header line, the dead tmux pane) and ends
+# without a marker once Anaconda exits cleanly or the installer is already shutting down.
+FAILURE_KICKSTART_WATCH = (
+    "# ADR 0044: Anaconda runs no %onerror after a failed %pre or %post script or a command"
+    " error, so\n"
+    "# watch for both from outside it.\n"
+    "(\n"
+    "    trap '' HUP\n"
+    "    set +eu\n"
+    "    while sleep 2; do\n"
+    "        failed=\n"
+    "        for line in $(sed -n 's/.*Error code [0-9-]* running the kickstart script at line"
+    " \\([0-9]*\\)$/\\1/p' /tmp/anaconda.log); do\n"
+    '            sed -n "${line}p" /run/install/ks.cfg |\n'
+    "                grep -Eq '^[^#]*[[:space:]]--erroronfail([[:space:]]|$)' && failed=1\n"
+    "        done\n"
+    "        case \"$(tmux list-panes -t anaconda:main -F '#{pane_dead} #{pane_dead_status}')\" in\n"
+    "        '1 0') [ -n \"$failed\" ] || exit ;;\n"
+    "        '1 '*) failed=1 ;;\n"
+    "        esac\n"
+    '        [ -n "$failed" ] || continue\n'
+    '        [ "$(systemctl is-system-running)" != stopping ] || exit\n'
+    f"        {FAILURE_KICKSTART_MARKER}\n"
+    f"        {FAILURE_KICKSTART_POWEROFF}\n"
+    "        exit\n"
+    "    done\n"
+    ") </dev/null >/dev/null 2>&1 &\n"
+)
 # ADR 0040: the fixed list subiquity runs from its top-level error handler. Its output goes to a
 # log, so the marker goes to the console directly; the leading newline keeps it on a line of its own.
 FAILURE_UBUNTU_ERROR_COMMANDS = [
@@ -1607,7 +1636,8 @@ def _profile_user_data(manifest: Manifest, name: str) -> bytes | None:
 def _operator_kickstart(text: str, *, failure_poweroff: bool) -> bytes:
     """Return ADR 0018's guard, the operator Kickstart unchanged, then ADR 0021's marker.
 
-    With the ADR 0038 opt-in, ADR 0039's failure hook follows the marker.
+    With the ADR 0038 opt-in, the guard ends by starting ADR 0044's watcher and ADR 0039's failure
+    hook follows the marker.
     """
     # Anaconda runs %pre scripts in file order before installing and %post scripts in file order
     # after it, so the guard precedes every operator section and the marker follows them all.
@@ -1616,7 +1646,7 @@ def _operator_kickstart(text: str, *, failure_poweroff: bool) -> bytes:
     guard = (
         "%pre --erroronfail --interpreter=/bin/sh\n"
         "# ADR 0018, ADR 0034: the blank-disk guard runs before every operator section.\n"
-        f"{check}%end\n"
+        f"{check}{FAILURE_KICKSTART_WATCH if failure_poweroff else ''}%end\n"
     )
     marker = OPERATOR_KICKSTART_MARKER
     if failure_poweroff:
