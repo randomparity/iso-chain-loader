@@ -3191,11 +3191,49 @@ class BuildTests(unittest.TestCase):
                 self.assertNotIn("iso_chain.", entry)
                 self.assertLess(len(entry.encode()), 1024)
 
+    def test_menu_announces_only_attempted_grubenv_searches(self):
+        paths = [f"{d}/grubenv" for d in ("/grub2", "/boot/grub2", "/grub", "/boot/grub")]
+        for data in (
+            manifest_data(),
+            rocky_manifest_data(ssh_authorized_keys=[KEY], login_user="core"),
+        ):
+            manifest, _, digest = iso_chain.load_manifest_bytes(json.dumps(data).encode())
+            config = iso_chain._grub_config(manifest, digest)
+            # The loop uses shell-compatible control flow. Stand in for GRUB's search command.
+            start = config.index("for iso_chain_directory")
+            loop = config[start : config.index("done\n", start) + len("done\n")]
+            self.assertEqual(config.count("ISO_CHAIN: GRUB searching"), 1)
+            stub = """
+unset iso_chain_disk
+search() {
+    echo "attempt $4"
+    [ "$4" = "$match" ] || return 1
+    iso_chain_disk=found
+}
+"""
+            for match in ("", *paths):
+                with self.subTest(keyed="login_user" in data, match=match):
+                    expected = []
+                    for path in paths:
+                        expected.extend([f"ISO_CHAIN: GRUB searching {path}", f"attempt {path}"])
+                        if path == match:
+                            break
+                    result = subprocess.run(
+                        ["bash", "-c", stub + loop],
+                        env={"match": match},
+                        check=True,
+                        capture_output=True,
+                        text=True,
+                        timeout=5,
+                    )
+                    self.assertEqual(result.stdout.splitlines(), expected)
+
     def test_menu_offers_an_installed_disk_by_default(self):
         search = (
             "set btrfs_relative_path=y\n"
             "for iso_chain_directory in /grub2 /boot/grub2 /grub /boot/grub; do\n"
             '    if [ -z "$iso_chain_disk" ]; then\n'
+            '        echo "ISO_CHAIN: GRUB searching $iso_chain_directory/grubenv"\n'
             "        if search --no-floppy --file --set=iso_chain_disk"
             " $iso_chain_directory/grubenv; then\n"
             "            set iso_chain_config=$iso_chain_directory/grub.cfg\n"
@@ -3264,6 +3302,7 @@ class BuildTests(unittest.TestCase):
             "set btrfs_relative_path=y\n"
             "for iso_chain_directory in /grub2 /boot/grub2 /grub /boot/grub; do\n"
             '    if [ -z "$iso_chain_disk" ]; then\n'
+            '        echo "ISO_CHAIN: GRUB searching $iso_chain_directory/grubenv"\n'
             "        if search --no-floppy --file --set=iso_chain_disk"
             " $iso_chain_directory/grubenv; then\n"
             "            set iso_chain_config=$iso_chain_directory/grub.cfg\n"

@@ -1965,6 +1965,7 @@ INSTALLED_DISK_MENU = """\
 set btrfs_relative_path=y
 for iso_chain_directory in /grub2 /boot/grub2 /grub /boot/grub; do
     if [ -z "$iso_chain_disk" ]; then
+        echo "ISO_CHAIN: GRUB searching $iso_chain_directory/grubenv"
         if search --no-floppy --file --set=iso_chain_disk $iso_chain_directory/grubenv; then
             set iso_chain_config=$iso_chain_directory/grub.cfg
         fi

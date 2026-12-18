@@ -56,6 +56,13 @@ search and starts the installer by default. Otherwise it searches for `grubenv` 
 `/boot/grub2`, `/grub`, or `/boot/grub` on every device (ADR 0018). On btrfs it searches inside the
 default subvolume, where openSUSE's snapper layout keeps the GRUB files (ADR 0024).
 
+Immediately before each attempt, GRUB prints the full candidate path, starting with
+`ISO_CHAIN: GRUB searching /grub2/grubenv`. It stops searching at the first match,
+even if the completion check below rejects that disk. Skipped paths produce no messages.
+A firmware restart can repeat the sequence. On
+[PowerVM](../experiments/2026-10-17-powervm-cas-reboot.md), about 8 to 11 minutes passed
+between misses. These console intervals do not measure time spent on individual devices.
+
 - Keyed media (`ssh_authorized_keys` and `login_user`) require `iso_chain_installed=1` in `grubenv`.
   The unattended install writes this marker last (ADR 0020, ADR 0021).
 - Operator media (`operator_kickstart` or `operator_user_data`) require the same marker even though
