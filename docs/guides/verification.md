@@ -313,8 +313,9 @@ also starts a fixed background watcher
 ([ADR 0044](../adr/0044-watch-anaconda-for-failures-its-error-hook-misses.md)), which ends the
 install the same way within a few seconds of a failed operator script that carries `--erroronfail`,
 or of Anaconda exiting with an error, such as a Kickstart command it does not know. `cmdline`
-makes Anaconda fail instead of asking, and it overrides an operator `text`; `graphical` and `vnc`
-were not run. The stage is always `installer`.
+makes Anaconda fail instead of asking, and it overrides an operator `text` or `graphical`. An
+operator `vnc` still starts Anaconda's VNC server; a failure there ended in the marker too, but the
+console does not show which of the two mechanisms printed it. The stage is always `installer`.
 
 With the setting, `build` and `validate-config` refuse an operator Kickstart with a line that
 starts `%onerror`, `%traceback`, `%include` or `%ksappend`, or starts `%` and cannot be tokenized,
@@ -329,19 +330,21 @@ setting nothing changes.
 | --- | --- | --- |
 | Blank-disk guard fails (derived or operator media) | Yes, `EXIT` trap | Rocky 9.8, QEMU |
 | Tool-owned completion-marker `%post` fails | Yes, `EXIT` trap | Rocky 9.8, QEMU |
-| Derived network `%post` fails | Yes, `EXIT` trap | Not run |
+| Derived network `%post` fails | Yes, `EXIT` trap, then sysrq | Rocky 9.8, QEMU (a `false` line added at build) |
 | Missing package, incomplete storage layout | Yes, `%onerror` under `cmdline` | Rocky 9.8, QEMU |
+| Missing package with an operator `graphical` or `vnc` | Yes (`vnc`: hook or watcher, not shown) | Rocky 9.8, QEMU |
 | Operator `%pre --erroronfail` or `%post --erroronfail` fails | Yes, watcher (Fedora `%post`: watcher or `%onerror`) | Rocky 9.8 and Fedora 44, QEMU |
 | Operator script without `--erroronfail` fails | No: Anaconda continues | Rocky 9.8 and Fedora 44, QEMU |
 | Command error in operator Kickstart, such as an unknown command | Yes, watcher | Rocky 9.8, QEMU (unknown command) |
 | Unreadable operator Kickstart: missing `%end`, unknown section, unbalanced quote | No: Anaconda stops before any `%pre` runs | Rocky 9.8, QEMU; unknown section not run |
 | Fedora 44 fixed fixtures (`fedora-44-power9.ks`, `fedora-44-powervm.ks`) | No: unchanged, no hook | Not run |
-| RHEL operator media | Same text as Rocky; Anaconda behavior unproven | Not run |
+| RHEL operator media | Same text as Rocky; Anaconda behavior unproven | Not run (#97) |
 | A hang without an error, a failure after the installed system boots | No | Not run |
 
 A working operator file still installs with the setting and reaches the installed-disk handoff on
-Rocky 9.8 and Fedora 44. The [hook record](../experiments/2026-12-14-kickstart-failure-hook.md)
-and the [watcher record](../experiments/2026-12-17-operator-kickstart-failures.md) hold arms and limits.
+Rocky 9.8 and Fedora 44. The [hook record](../experiments/2026-12-14-kickstart-failure-hook.md),
+the [watcher record](../experiments/2026-12-17-operator-kickstart-failures.md) and the
+[open-arms record](../experiments/2026-12-17-failure-hook-open-arms.md) hold arms and limits.
 An unreached class stays as it was before the setting: an orchestrator needs its own deadline. Every
 install verifier refuses an install or boot console carrying the marker; RHEL gains the check with
 its verifier (#97).
@@ -373,8 +376,9 @@ because subiquity reads only the exact top-level key. Without the setting nothin
 
 The [QEMU record](../experiments/2026-12-15-ubuntu-failure-hook.md) holds commands and limits. An
 unreached class stays as it was before the setting: an orchestrator needs its own deadline. Every
-install verifier refuses an install or boot console carrying the marker, and an armed derived
-install that succeeds passed `verify-ubuntu-install-evidence`.
+install verifier refuses an install or boot console carrying the marker. An armed derived install
+and an armed operator install that succeed passed `verify-ubuntu-install-evidence`, the operator
+one to the installed-disk handoff ([open-arms record](../experiments/2026-12-17-failure-hook-open-arms.md)).
 
 ## JSON reports for validation and verification
 
