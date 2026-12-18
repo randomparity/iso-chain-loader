@@ -4862,6 +4862,63 @@ def installer_choices(
     return choices
 
 
+def template_config(choice: InstallerChoice) -> dict:
+    """Load the indexed synthetic example for one exact catalog selection."""
+    (release,) = choice.releases
+    suffix = {"fixture": "", "keyed": "-unattended"}.get(choice.mode, f"-{choice.mode}")
+    examples = ASSETS.parent / "examples"
+    path = _regular_file(examples / f"{choice.distro}{suffix}.json", "installer example")
+    manifest, _, _ = load_manifest(path)
+    config = _manifest_data(manifest)
+    if choice.distro == "rhel":
+        profile = config["profiles"]["rhel"]
+        previous = profile["release"]
+        profile["release"] = release
+        for name in ("kernel", "initramfs", "repository"):
+            original = profile[name]["path"]
+            profile[name]["path"] = original.replace(f"/{previous}/", f"/{release}/")
+    return config
+
+
+def export_template(args: argparse.Namespace) -> None:
+    (choice,) = installer_choices(args.distro, args.release, args.mode)
+    output = args.output.absolute()
+    if os.path.lexists(output):
+        raise ValidationError("template output already exists")
+    config = template_config(choice)
+    files = {"config.json": json.dumps(config, indent=2, ensure_ascii=False) + "\n"}
+    instructions = (
+        "Synthetic example. Replace lpar, network, source and all profile paths, sizes and\n"
+        "digests with your settings and prepared profile values. Check memory requirements.\n"
+    )
+    if choice.mode == "keyed":
+        instructions += "Replace login_user and ssh_authorized_keys with your own.\n"
+    elif choice.mode == "operator":
+        field = OPERATOR_FIELDS[choice.distro]
+        filename = "user-data" if choice.distro == "ubuntu" else "operator.ks"
+        files[filename] = config["profiles"][choice.distro][field]
+        instructions += (
+            f"Replace {filename} with your own installer answer, including accounts and keys.\n"
+            f"Copy its text into {field} in config.json before building.\n"
+            "Edits are independent. Remove any prepared Fedora kickstart pin in operator mode.\n"
+        )
+    files["README.txt"] = instructions + "Check your edited config.json with validate-config.\n"
+    try:
+        with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
+            staged = Path(temporary) / "template"
+            staged.mkdir(mode=0o700)
+            for name, text in files.items():
+                with (staged / name).open("x", encoding="utf-8") as stream:
+                    os.fchmod(stream.fileno(), 0o600)
+                    stream.write(text)
+            validate_configuration(
+                argparse.Namespace(config=staged / "config.json", target=None, base_config=None)
+            )
+            _publish_directory(staged, output)
+    except OSError:
+        raise OSError("cannot write template, check the output parent and permissions") from None
+
+
 def catalog(args: argparse.Namespace) -> bytes:
     choices = installer_choices(args.distro, args.release, args.mode)
     requirements = [
@@ -5707,9 +5764,27 @@ def parser(*, json_errors: bool = False) -> argparse.ArgumentParser:
         epilog="Example:\n  python scripts/iso_chain.py catalog --distro rhel --mode operator --format json",
         allow_abbrev=False,
     )
-    listing.add_argument("--distro", help="Distribution name in lower case")
-    listing.add_argument("--release", help="Exact release string, such as 9.8")
-    listing.add_argument("--mode", help="fixture, interactive, keyed or operator")
+    export = commands.add_parser(
+        "export-template",
+        help="Write a private synthetic example and any operator answer offline",
+        description=(
+            "Choose one exact catalog entry. Write config.json and README.txt in a new\n"
+            "directory, plus operator.ks or Ubuntu user-data in operator mode. Replace\n"
+            "synthetic values before building. No network or installer tools required."
+        ),
+        epilog="Example:\n  python scripts/iso_chain.py export-template --distro rocky --release 9.8 --mode operator --output example",
+        allow_abbrev=False,
+    )
+    export.add_argument("--output", required=True, type=Path, help="New private directory")
+    for command in (listing, export):
+        required = command is export
+        command.add_argument("--distro", required=required, help="Distribution name in lower case")
+        command.add_argument(
+            "--release", required=required, help="Exact release string, such as 9.8"
+        )
+        command.add_argument(
+            "--mode", required=required, help="fixture, interactive, keyed or operator"
+        )
     listing.add_argument(
         "--format",
         choices=("text", "json"),
@@ -5840,14 +5915,14 @@ def main() -> int:
     arguments = sys.argv[1:]
     before_terminator = arguments[: arguments.index("--")] if "--" in arguments else arguments
     json_mode = bool(arguments and arguments[0] in JSON_COMMANDS and "--json" in before_terminator)
-    catalog_mode = arguments[:1] == ["catalog"]
+    safe_usage = bool(arguments and arguments[0] in ("catalog", "export-template"))
     try:
-        args = parser(json_errors=json_mode or catalog_mode).parse_args()
+        args = parser(json_errors=json_mode or safe_usage).parse_args()
         if getattr(args, "json", False) and not json_mode:
             parser().error("--json must be spelled in full before --")
     except ReportUsageError:
-        if catalog_mode:
-            _print_error("error: invalid catalog arguments, see catalog --help")
+        if safe_usage:
+            _print_error(f"error: invalid {arguments[0]} arguments, see {arguments[0]} --help")
         else:
             _json_report(arguments[0], "usage")
         return 2
@@ -5904,6 +5979,8 @@ def main() -> int:
             _print_checks(args)
         elif args.command == "serve-source":
             serve_source(args)
+        elif args.command == "export-template":
+            export_template(args)
         elif args.command == "catalog":
             sys.stdout.buffer.write(catalog(args))
         elif args.command == "describe":
