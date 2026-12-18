@@ -12,6 +12,16 @@ Development runs on macOS arm64 or x86_64 Linux; the media targets ppc64le.
 Support matrix
 --------------
 
+Run `iso-chain catalog` (or `.venv/bin/python scripts/iso_chain.py catalog` in a checkout)
+to list single-profile choices offline. Filter by exact, lower-case name, release or mode,
+for example `iso-chain catalog --distro rhel --release 9.8 --mode operator --format json`.
+Omit any filter to see all matches. No match exits 2 with an error on stderr.
+
+Text is the default. JSON has `version` set to `iso-chain-catalog-v1`, a `build_prerequisites`
+list of strings and a `choices` list. Each choice gives `distro`, matching `releases` as strings,
+`mode` (fixture, interactive, keyed or operator), `answer` format (null for interactive),
+`prepare` command and `trust` guidance. The catalog checks neither signatures nor installed tools.
+
 Source schemes follow the shared [source URL rules](docs/guides/sources.md#source-url-rules).
 Whether each installer decodes an FTP escape and resolves its path against the login directory
 stays unproven until #70. Memory floors are the `--minimum-memory-mib` values the guides use. Proof
