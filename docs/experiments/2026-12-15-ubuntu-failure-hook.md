@@ -75,7 +75,7 @@ Read from the subiquity snap on the live ISO (revision 7406) and observed in the
 
 ## Limits
 
-This is QEMU evidence for Ubuntu 26.04.1 only, one run per arm. Native PowerVM was not run (#6).
+This is QEMU evidence for Ubuntu 26.04.1 only, one run per arm. Native PowerVM was not run (#210).
 Armed operator media were observed only on failure arms; no armed operator success arm ran on
 final-commit media, so an operator file completing with the appended `error-commands` is shown only
 by a design probe on earlier media, whose console held no marker text. The failure arms are console

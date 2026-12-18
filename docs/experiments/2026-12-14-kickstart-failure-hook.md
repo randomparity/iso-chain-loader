@@ -85,7 +85,7 @@ design settled; only the final-commit arms above count as results.
 
 ## Limits
 
-This is QEMU evidence for Rocky 9.8 only, one run per arm. Native PowerVM was not run (#6). The
+This is QEMU evidence for Rocky 9.8 only, one run per arm. Native PowerVM was not run (#210). The
 Fedora 44 fixed fixtures carry no hook and were not run. Fedora and RHEL operator media share the
 rendering code and have unit tests, but no QEMU arm ran, so their Anaconda behavior is unproven.
 RHEL unattended install proof waits for #97. Failure classes behind a keypress or a traceback

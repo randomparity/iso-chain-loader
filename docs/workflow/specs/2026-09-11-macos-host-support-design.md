@@ -132,9 +132,9 @@ and the unchanged platform limits of `prepare-initramfs`, `smoke`, and `install-
    whose matching follows the locale, so a non-C guest locale would accept a malformed digest:
    accepted because the named deployment runs the initramfs with no locale set and exclusion 4 keeps
    the launcher unchanged.
-4. **Covered elsewhere** — ppc64le execution, emulator runs, and native POWER9 evidence stay with
-   issue #6 and the epic's platform work; `prepare-initramfs`, `smoke`, and `install-fedora` keep
-   their existing host requirements and are unchanged here.
+4. **Covered elsewhere** — ppc64le execution and emulator runs stay with the epic's platform work.
+   Issue #210 tracks native POWER9 installer evidence beyond readiness. `prepare-initramfs`,
+   `smoke`, and `install-fedora` keep their existing host requirements.
 
 ## Threat model
 

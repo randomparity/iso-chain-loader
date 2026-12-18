@@ -31,7 +31,7 @@ Owners: `scripts/iso_chain.py` parses, composes, renders and verifies as for `ho
 `login_admin`; `assets/dracut/iso-chain-launch.sh` owns the end state. A clean extension; the unit
 files stay unchanged. Surface also: tests, ADR 0038, `docs/guides/verification.md` launcher
 section, README/AGENTS/skill mentions, `docs/experiments/`. Excluded: `%onerror`,
-`error-commands` (#174, #175), operator composition (#174), PowerVM proof (#6), retry, hang
+`error-commands` (#174, #175), operator composition (#174), PowerVM proof (#210), retry, hang
 detection, reports beyond the line.
 
 ### Failure model
@@ -43,7 +43,7 @@ detection, reports beyond the line.
 3. Accepted: uncovered classes listed in ADR 0038 stay as today; a kernel command line truncated
    before the token is outside the model (the 2,048-byte bound is checked at build); a marker
    line lost to console buffering is accepted, because the power-off itself is the signal.
-4. Covered elsewhere: installer failures (#174, #175); native PowerVM (#6).
+4. Covered elsewhere: installer failures (#174, #175); native PowerVM (#210).
 
 ## Validation
 

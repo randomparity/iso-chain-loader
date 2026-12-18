@@ -60,4 +60,4 @@ Raw manifests, media, consoles, captures and disks remain in private storage.
 - No install ran, no installer hook exists yet, and the completion marker path was not exercised.
   A power-off after a launcher failure is the only end state shown.
 - The runs are `smoke` runs, not canonical install evidence records. A single run per arm; QEMU
-  results are not native PowerVM proof, and PowerVM's handling of `poweroff` is unproven (#6).
+  results are not native PowerVM proof, and PowerVM's handling of `poweroff` is unproven (#210).

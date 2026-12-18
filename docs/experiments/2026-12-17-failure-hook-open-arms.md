@@ -77,7 +77,7 @@ same Kickstart text.
 
 ## Limits
 
-This is QEMU evidence, one run per arm; native PowerVM was not run (#6). RHEL operator media carry
+This is QEMU evidence, one run per arm; native PowerVM was not run (#210). RHEL operator media carry
 the same text as Rocky and were not run (#97). The display arms were failure arms only: a working
 operator file that selects `graphical` or `vnc` was not installed, and `vpkg` leaves open which
 mechanism ended it. `vnc` with a password, or with a client connected, was not run. The `netpost`

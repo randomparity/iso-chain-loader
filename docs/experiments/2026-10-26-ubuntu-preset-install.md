@@ -174,7 +174,7 @@ In every run, an SSH login as root with the same key was refused.
 ## Boundary
 
 - No native LPAR, HMC, VIOS or physical storage was used. Native PowerVM proof belongs to the
-  operator's native validation workflow and #6.
+  operator's native validation workflow and #210.
 - Run 3 proves the in-target step for one allowed timezone and one allowed locale. The other
   allowed values rely on the same step and are proven by rendering tests, not by installation.
   Manifests without `install` keep their legacy user data and still leave both settings to

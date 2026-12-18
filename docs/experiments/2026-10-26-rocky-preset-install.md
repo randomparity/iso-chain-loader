@@ -116,7 +116,7 @@ digest was the same before and after the overlay boot.
 ## Boundary
 
 - No native LPAR, HMC, VIOS or physical storage was used. Native PowerVM proof belongs to the
-  operator's native validation workflow and #6.
+  operator's native validation workflow and #210.
 - Only one customized system was installed. The second system's empty package list and the other
   allowed timezone, locale and keyboard values were proven by rendering tests and offline
   validation, not by installation.

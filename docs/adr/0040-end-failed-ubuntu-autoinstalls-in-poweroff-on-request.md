@@ -46,7 +46,7 @@ hook present found where that handler does and does not run (see
 ## Consequences
 
 - An operator who needs their own `error-commands` leaves the opt-in unset; the build says so.
-- The power-off is unproven on native PowerVM (#6), as for ADR 0038 and ADR 0039.
+- The power-off is unproven on native PowerVM (#210), as for ADR 0038 and ADR 0039.
 - A forced power-off drops the installer's RAM-resident logs and leaves a partly written disk; the
   next install's blank-disk guard then refuses it until the disk is cleared.
 - Subiquity echoes a running command's text to the console, so a failing install prints text that

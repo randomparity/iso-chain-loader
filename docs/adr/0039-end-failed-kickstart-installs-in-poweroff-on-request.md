@@ -79,7 +79,7 @@ See [the experiment](../experiments/2026-12-14-kickstart-failure-hook.md).
   fails instead of asking. That is the point of the opt-in; media without it keep text mode.
 - An operator who needs `%onerror`, an inclusion or a different display mode leaves the opt-in
   unset; the build says so.
-- The launcher's power-off is unproven on native PowerVM and so is this one (#6).
+- The launcher's power-off is unproven on native PowerVM and so is this one (#210).
 - A marker line can be interleaved with Anaconda's console redraw; the verifier matches the
   marker text anywhere in a line, and the power-off is the signal.
 

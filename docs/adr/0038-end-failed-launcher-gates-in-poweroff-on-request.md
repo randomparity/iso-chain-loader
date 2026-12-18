@@ -52,7 +52,7 @@ tell that from a slow install (epic #169). Media built without an opt-in must no
   powering off within a second of the marker.
 - The argument adds 29 bytes with its separator to the 2,048-byte command line; the bound check
   still runs.
-- Native PowerVM behavior of the power-off is unproven (#6).
+- Native PowerVM behavior of the power-off is unproven (#210).
 
 ## Considered & rejected
 

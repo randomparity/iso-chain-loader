@@ -198,9 +198,9 @@ preparation, launch, and evidence checks at their existing platform boundaries.
   ppc64le runtime tool fails preparation or launch with an actionable operation name.
 - **Covered elsewhere:** manifest network validation and canonicalization remain owned by the
   version-2 parser and existing launcher checks; PowerVM firmware, VIOS mapping races, native
-  storage, and live mapping cleanup remain owned by epic #1, issue #6, and a later authorized native
-  run; Fedora package authentication remains owned by Fedora's installer and any later installation
-  workflow.
+  storage, and live mapping cleanup remain with epic #1 and the operator for an authorized
+  native run. Issue #210 tracks native installer evidence beyond readiness. Fedora package
+  authentication remains with Fedora's installer and any later installation workflow.
 
 ## Threat model
 

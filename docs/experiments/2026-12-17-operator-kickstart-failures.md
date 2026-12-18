@@ -77,7 +77,7 @@ state in the first three arms. No arm printed the marker; the harness stopped ea
 
 ## Limits
 
-This is QEMU evidence, one run per arm; native PowerVM was not run (#6). A Kickstart
+This is QEMU evidence, one run per arm; native PowerVM was not run (#210). A Kickstart
 command error was not run on Fedora. RHEL operator media carry the same text and were not run
 (#97). An unknown section was not run. Files whose structure Anaconda cannot read, hangs without an
 error, and failures after the installed system boots stay uncovered and need an orchestrator

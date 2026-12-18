@@ -14,7 +14,10 @@ Start with the README's [task chooser](README.md#choose-a-task) and
 for preparation, construction and evidence collection; do not duplicate that operator manual here.
 The [manifest/media design](docs/workflow/specs/2026-10-01-iso-carried-artifacts-design.md) and
 accepted [ADRs](docs/adr/) govern the contracts; ADR 0011 withdraws the old verified-bundle path.
-HMC/VIOS orchestration belongs to #6; firmware security and native PowerVM proof are separate.
+Issue #6 covered HMC/VIOS orchestration for the first POWER9 run. The orchestration project
+owns HMC/VIOS changes. [Issue #210](https://github.com/randomparity/iso-chain-loader/issues/210)
+tracks native PowerVM installer evidence beyond readiness. Each live run needs separate operator
+approval. Firmware security remains separate.
 
 ## Binding safety and data contracts
 
