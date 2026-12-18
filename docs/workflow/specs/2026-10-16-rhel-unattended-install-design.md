@@ -48,7 +48,8 @@ Rocky has the unattended path (ADR 0019, 0021) and the launcher already carries 
    - `inst.addrepo` beside `inst.ks` is untested on RHEL: ADR 0028's accepted class.
    - Edits to the shared template body must be made in both files: a test pins the copies.
 4. **Covered elsewhere**
-   - Login user administrative access: ADR 0023. HMC/VIOS: #6. Native PowerVM proof: #28.
+   - Login user administrative access: ADR 0023. HMC/VIOS: orchestration project.
+   - Native PowerVM proof: #210.
 
 ## Success
 

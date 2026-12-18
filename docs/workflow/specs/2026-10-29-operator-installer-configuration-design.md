@@ -182,7 +182,7 @@ operator-mode profile. In operator mode `install-fedora` runs `_install_unattend
 4. **Covered elsewhere**
    - Launcher argument and media digest checks: `iso-chain-launch.sh` and
      `tests/test_iso_chain_launch.sh`.
-   - Live install proof: #131. Native PowerVM boot-order behaviour: #6 and the operator.
+   - Live install proof: #131. Native PowerVM boot-order behaviour: #210 and the operator.
 
 ## Threat model
 

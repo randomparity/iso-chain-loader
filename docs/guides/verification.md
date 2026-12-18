@@ -235,7 +235,8 @@ process, capture and disk proofs. Keep this log, account, manifests and console/
 This support covers installation verification; `verify-installer-evidence` readiness expansion
 requires a separate decision. The [FTP experiment](../experiments/2026-10-27-ftp-installs-and-residue.md)
 records Fedora, Rocky and Ubuntu installs, openSUSE readiness, and installed credential residue
-under QEMU pSeries/POWER9; native PowerVM remains #72. Follow the
+under QEMU pSeries/POWER9. Issue #72 tracks one native PowerVM install from an authenticated FTP
+source (RHEL 9.8 unattended). Follow the
 [FTP operator runbook](../ftp-operator-runbook.md) for account and media cleanup. See
 [ADR 0027](../adr/0027-accept-plain-ftp-sources-with-userinfo.md).
 
@@ -486,3 +487,8 @@ Keep manifests, media, source trees, console logs, access logs, disk hashes and 
 private storage (`umask 077`), using fresh output paths for every run, because they can contain
 machine or network identifiers. Local checks and CI do not build or boot media. Emulator results
 establish only their recorded QEMU boundary; native PowerVM requires separate proof.
+
+[Issue #210](https://github.com/randomparity/iso-chain-loader/issues/210) tracks native evidence
+by distribution, release and installer mode. Distinguish installer readiness from installation,
+installed-disk handoff, successful boot and failure handling. Each live run requires separate
+operator approval.

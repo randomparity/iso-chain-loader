@@ -103,7 +103,7 @@ the completion-checking menu.
 ## Boundary
 
 - No native LPAR, HMC, VIOS, or physical storage was used. The native PowerVM proof belongs to
-  #28 and #6.
+  #210.
 - The interruption point was one place between `Installing boot loader` and the marker `%post`,
   chosen from the console. Kills at other points in that window were not run.
 - The source was a loopback HTTP server holding a partial mirror. A public HTTPS mirror was not

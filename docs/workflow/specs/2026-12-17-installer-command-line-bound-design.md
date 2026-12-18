@@ -32,7 +32,7 @@ clean extension: no caller moves and no path becomes obsolete. The launcher gain
 changed: tests, ADR 0042 and the Status notes in ADR 0036 and ADR 0038, the stage table in
 `docs/guides/verification.md`, the bound in `AGENTS.md`, and the experiment record. Excluded:
 moving verifier key checks onto the mirror, the limit itself, GRUB entry bounds, and native
-PowerVM proof (#6, now closed).
+PowerVM proof (#210).
 
 ## Failure model
 
@@ -44,7 +44,7 @@ PowerVM proof (#6, now closed).
    the build check already prevents for its own media; a launcher line changed without its mirror
    is caught by tests, not at run time.
 4. Covered elsewhere: the launcher's own line (`_kernel_arguments`); the content of each value
-   (manifest and launcher validation); native PowerVM (#6, now closed).
+   (manifest and launcher validation); native PowerVM (#210).
 
 ### Threat model
 

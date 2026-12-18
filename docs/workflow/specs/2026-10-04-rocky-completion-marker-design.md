@@ -45,7 +45,7 @@ default. Keyed Ubuntu media closed this gap with `iso_chain_installed=1` (ADR 00
 4. **Covered elsewhere**
    - Fedora marker or Kickstart changes: out of scope by operator decision.
    - openSUSE btrfs `grubenv` detection: #49. Rocky administrative access: #48.
-   - Blank-disk driver binding: #46. Native PowerVM proof: #28 and #6.
+   - Blank-disk driver binding: #46. Native PowerVM proof: #210.
 
 ## Success
 

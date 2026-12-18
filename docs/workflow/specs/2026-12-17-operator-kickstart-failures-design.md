@@ -53,7 +53,7 @@ stays on screen, or waits for ENTER. The measurements behind the ADR fix what ca
    (Anaconda reboots); an operator script that kills the watcher or forges the log (the operator
    owns the installer environment); a second marker line after ADR 0039's own.
 4. Covered elsewhere: hangs and post-boot failures (orchestrator deadline); Ubuntu (ADR 0040);
-   `%traceback` (ADR 0041); RHEL unattended proof (#97); native PowerVM (#6, closed).
+   `%traceback` (ADR 0041); RHEL unattended proof (#97); native PowerVM (#210).
 
 ## Validation
 

@@ -93,7 +93,7 @@ edit operator text (ADR 0034).
    (Kickstart syntax errors, an operator `%pre` or `%post` `--erroronfail` failure, Fedora's
    fixed fixtures, hangs without an error, failures before Anaconda starts or after it hands off
    the installed system).
-4. Covered elsewhere: Ubuntu `error-commands` (#175); native PowerVM (#6); RHEL install proof
+4. Covered elsewhere: Ubuntu `error-commands` (#175); native PowerVM (#210); RHEL install proof
    (#97).
 
 ## Validation

@@ -58,7 +58,7 @@ no ownership move is needed, and no caller or path becomes obsolete.
    QEMU); an operator `interactive-sections` that makes subiquity ask instead of fail, which is the
    operator choosing an interactive install; hangs without an error; failures before subiquity
    starts or after the installed system boots.
-4. Covered elsewhere: Kickstart (#174, ADR 0039); native PowerVM (#6); openSUSE (no owner).
+4. Covered elsewhere: Kickstart (#174, ADR 0039); native PowerVM (#210); openSUSE (no owner).
 
 ## Validation
 
