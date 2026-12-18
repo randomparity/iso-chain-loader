@@ -58,7 +58,8 @@ HMC/VIOS orchestration belongs to #6; firmware security and native PowerVM proof
   check in the launcher (`iso_chain.overwrite_disk=1`) and the rendered Rocky, RHEL and Ubuntu
   guards; the count and controller checks stay and the launcher writes no disk. It destroys the
   disk's contents and is not secure erasure; `install-rocky`, `install-ubuntu` and operator
-  `install-fedora` refuse it ([ADR 0045](docs/adr/0045-install-over-a-disk-that-is-not-blank-on-request.md)).
+  `install-fedora` refuse it ([ADR 0045](docs/adr/0045-install-over-a-disk-that-is-not-blank-on-request.md),
+  [QEMU proof](docs/experiments/2026-12-17-overwrite-disk.md)).
 - Login values travel only in the digest-bound manifest; build refuses them unless every carried
   profile applies them. Preserve derived Rocky/RHEL Kickstart and Ubuntu user data and grant the
   login user no administrative access unless the digest-bound `login_admin: true` opts in to one
