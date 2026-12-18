@@ -2178,6 +2178,11 @@ def _configuration_manifest(args: argparse.Namespace) -> tuple[Manifest, bytes, 
                 Path(args.target), Path(args.base_config), getattr(args, "block_config", None)
             )
         )
+    _check_renderability(loaded)
+    return loaded
+
+
+def _check_renderability(loaded: tuple[Manifest, bytes, str]) -> None:
     # Only the Rocky and RHEL Kickstarts and the Ubuntu user data render the values; others would
     # silently omit them (ADR 0017). The user data is rendered for the selected profile only, so
     # Ubuntu cannot share an ISO with another distribution (ADR 0020).
@@ -2218,15 +2223,18 @@ def _configuration_manifest(args: argparse.Namespace) -> tuple[Manifest, bytes, 
             _manifest_error(field, "build does not stage this distribution's file yet (ADR 0034)")
     for name, _ in loaded[0].profiles:
         _check_installer_command_line(loaded[0], loaded[2], name)
-    return loaded
+
+
+def _check_launcher_arguments(loaded: tuple[Manifest, bytes, str]) -> None:
+    manifest, _, digest = loaded
+    for name, _ in manifest.profiles:
+        _kernel_arguments(manifest, digest, name)
 
 
 def validate_configuration(args: argparse.Namespace) -> None:
     _validate_configuration_args(args)
     try:
-        manifest, _, digest = _configuration_manifest(args)
-        for name, _ in manifest.profiles:
-            _kernel_arguments(manifest, digest, name)
+        _check_launcher_arguments(_configuration_manifest(args))
     except ValidationError:
         raise
     except (OSError, ValueError):
@@ -2524,7 +2532,7 @@ def inspect_result(path: Path) -> bytes:
 
 def _bounded_file(path: Path, label: str, maximum: int) -> bytes:
     try:
-        descriptor = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
+        descriptor = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError as error:
         if error.errno == errno.ELOOP:
             raise ValidationError(f"{label}: must be a regular file") from error
@@ -4888,21 +4896,26 @@ def export_template(args: argparse.Namespace) -> None:
     config = template_config(choice)
     files = {"config.json": json.dumps(config, indent=2, ensure_ascii=False) + "\n"}
     instructions = (
-        "Synthetic example. Replace lpar, network, source and all profile paths, sizes and\n"
-        "digests with your settings and prepared profile values. Check memory requirements.\n"
+        "Synthetic example. Replace lpar, network and source in config.json. For assemble,\n"
+        "leave profiles and selected_profile unchanged. Check prepared memory requirements.\n"
     )
+    answer = ""
     if choice.mode == "keyed":
         instructions += "Replace login_user and ssh_authorized_keys with your own.\n"
     elif choice.mode == "operator":
         field = OPERATOR_FIELDS[choice.distro]
         filename = "user-data" if choice.distro == "ubuntu" else "operator.ks"
         files[filename] = config["profiles"][choice.distro][field]
-        instructions += (
-            f"Replace {filename} with your own installer answer, including accounts and keys.\n"
-            f"Copy its text into {field} in config.json before building.\n"
-            "Edits are independent. Remove any prepared Fedora kickstart pin in operator mode.\n"
-        )
-    files["README.txt"] = instructions + "Check your edited config.json with validate-config.\n"
+        instructions += f"Replace {filename} with your answer, including accounts and keys.\n"
+        answer = f" --answer {filename}"
+    files["README.txt"] = (
+        instructions
+        + f"Use profile.json from {choice.prepare}. From this directory run (installed CLI):\n"
+        f"iso-chain assemble --distro {choice.distro} --release {choice.releases[0]} "
+        f"--mode {choice.mode} --settings config.json --profile profile.json{answer} "
+        "--output manifest.json\n"
+        "Use manifest.json for build. Direct builds require manual profile and answer edits.\n"
+    )
     try:
         with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
             staged = Path(temporary) / "template"
@@ -4917,6 +4930,96 @@ def export_template(args: argparse.Namespace) -> None:
             _publish_directory(staged, output)
     except OSError:
         raise OSError("cannot write template, check the output parent and permissions") from None
+
+
+def _assembly_json(path: Path, label: str) -> dict:
+    encoded = _bounded_file(path, label, MAX_MANIFEST_BYTES)
+    try:
+        data = json.loads(encoded.decode("utf-8"), object_pairs_hook=_object_pairs)
+    except (ValueError, RecursionError):
+        raise ValidationError(f"{label}: expected unique keys and valid UTF-8 JSON") from None
+    if not isinstance(data, dict):
+        raise ValidationError(f"{label}: expected a JSON object")
+    return data
+
+
+def assemble_manifest(
+    choice: InstallerChoice, settings: Path, profile: Path, answer: Path | None
+) -> bytes:
+    """Combine one exported settings file and a preparation result, entirely offline."""
+    if (choice.mode == "operator") != (answer is not None):
+        raise ValidationError("give --answer exactly in operator mode")
+    data = _assembly_json(settings, "settings")
+    if "operation_binding" in data or "install" in data:
+        raise ValidationError("use the target or preset workflow for binding or install settings")
+    if ("login_user" in data) != (choice.mode == "keyed"):
+        raise ValidationError("give login settings exactly in keyed mode")
+    expected = template_config(choice)
+    if data.get("selected_profile") != choice.distro or _canonical_bytes(
+        data.get("profiles")
+    ) != _canonical_bytes(expected["profiles"]):
+        raise ValidationError(
+            "keep the selected profile and profiles unchanged from export-template"
+        )
+
+    prepared = _assembly_json(profile, "prepared profile")
+    checked = _installer_profile(prepared, "profile")
+    if (checked.distribution, checked.release) != (choice.distro, choice.releases[0]):
+        raise ValidationError("prepared profile must match the selected distribution and release")
+    if checked.operator_text is not None:
+        raise ValidationError("prepared profile must not contain an operator answer")
+    if answer is not None:
+        raw = _bounded_file(answer, "operator answer", MAX_KICKSTART_BYTES)
+        if answer.samefile(settings) or answer.samefile(profile):
+            raise ValidationError("use a separate installer answer file")
+        prepared.pop("kickstart", None)
+        prepared[OPERATOR_FIELDS[choice.distro]] = raw.decode("utf-8")
+    data["profiles"] = {choice.distro: prepared}
+    loaded = load_manifest_bytes(_canonical_bytes(data))
+    _check_renderability(loaded)
+    _check_launcher_arguments(loaded)
+    return loaded[1]
+
+
+def assemble(
+    choice: InstallerChoice, settings: Path, profile: Path, answer: Path | None, output: Path
+) -> None:
+    if os.path.lexists(output):
+        raise ValidationError("choose a new manifest output")
+    try:
+        canonical = assemble_manifest(choice, settings, profile, answer)
+    except ValidationError:
+        raise
+    except (ValueError, RecursionError, OSError):
+        raise ValidationError(
+            "check UTF-8 input files, JSON nesting and installed templates"
+        ) from None
+    try:
+        with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
+            staged = Path(temporary) / "manifest"
+            with staged.open("xb") as stream:
+                os.fchmod(stream.fileno(), 0o600)
+                stream.write(canonical)
+            os.link(staged, output)
+    except FileExistsError:
+        raise ValidationError("choose a new manifest output") from None
+    except OSError:
+        raise OSError("cannot save manifest, check output directory and permissions") from None
+
+
+def _assembly_report(category: str | None = None) -> None:
+    report = {
+        "version": "iso-chain-assemble-v1",
+        "outcome": "failed" if category else "passed",
+        "error": category,
+        "next_step": {
+            None: "build",
+            "usage": "assemble --help",
+            "validation": "check selection, inputs and destination",
+            "io": "check output directory and permissions",
+        }[category],
+    }
+    print(json.dumps(report, sort_keys=True, separators=(",", ":")))
 
 
 def catalog(args: argparse.Namespace) -> bytes:
@@ -4975,6 +5078,19 @@ JSON_COMMANDS = (
     "install-ubuntu",
     "validate-external-source",
 )
+
+
+class OnceAction(argparse.Action):
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: object,
+        option_string: str | None = None,
+    ) -> None:
+        if getattr(namespace, self.dest) is not None:
+            parser.error("option repeated")
+        setattr(namespace, self.dest, True if self.nargs == 0 else values)
 
 
 class VersionAction(argparse.Action):
@@ -5776,14 +5892,43 @@ def parser(*, json_errors: bool = False) -> argparse.ArgumentParser:
         allow_abbrev=False,
     )
     export.add_argument("--output", required=True, type=Path, help="New private directory")
-    for command in (listing, export):
-        required = command is export
-        command.add_argument("--distro", required=required, help="Distribution name in lower case")
+    assembly = commands.add_parser(
+        "assemble",
+        help="Save one validated manifest offline from private files",
+        description=(
+            "Combine edited export settings with a prepared profile. Keep profiles and "
+            "selected_profile unchanged. Supply an answer only in operator mode. "
+            "Check rendering offline without verifying artifacts or starting a build."
+        ),
+        epilog="Example:\n  python scripts/iso_chain.py assemble --distro rocky --release 9.8 --mode operator --settings example/config.json --profile prepared/profile.json --answer example/operator.ks --output manifest.json",
+        allow_abbrev=False,
+    )
+    for option, help_text in (
+        ("settings", "Edited exported config.json"),
+        ("profile", "Prepared profile.json"),
+        ("answer", "Required operator Kickstart or Ubuntu user data"),
+        ("output", "New private v4 manifest file"),
+    ):
+        assembly.add_argument(
+            f"--{option}", type=Path, action=OnceAction, required=option != "answer", help=help_text
+        )
+    assembly.add_argument(
+        "--json", action=OnceAction, nargs=0, help="Emit iso-chain-assemble-v1 JSON"
+    )
+    for command in (listing, export, assembly):
+        required = command is not listing
+        action = OnceAction if command is assembly else "store"
         command.add_argument(
-            "--release", required=required, help="Exact release string, such as 9.8"
+            "--distro", required=required, action=action, help="Distribution name in lower case"
         )
         command.add_argument(
-            "--mode", required=required, help="fixture, interactive, keyed or operator"
+            "--release", required=required, action=action, help="Exact release string, such as 9.8"
+        )
+        command.add_argument(
+            "--mode",
+            required=required,
+            action=action,
+            help="fixture, interactive, keyed or operator",
         )
     listing.add_argument(
         "--format",
@@ -5869,6 +6014,9 @@ def _report_checks(command: str) -> list[str]:
 
 
 def _json_report(command: str, category: str | None = None, field: str | None = None) -> None:
+    if command == "assemble":
+        _assembly_report(category)
+        return
     checks = _report_checks(command)
     report = {
         "version": "iso-chain-report-v1",
@@ -5914,17 +6062,19 @@ def _print_error(line: str) -> None:
 def main() -> int:
     arguments = sys.argv[1:]
     before_terminator = arguments[: arguments.index("--")] if "--" in arguments else arguments
-    json_mode = bool(arguments and arguments[0] in JSON_COMMANDS and "--json" in before_terminator)
-    safe_usage = bool(arguments and arguments[0] in ("catalog", "export-template"))
+    json_mode = bool(
+        arguments and arguments[0] in (*JSON_COMMANDS, "assemble") and "--json" in before_terminator
+    )
+    safe_usage = bool(arguments and arguments[0] in ("catalog", "export-template", "assemble"))
     try:
         args = parser(json_errors=json_mode or safe_usage).parse_args()
         if getattr(args, "json", False) and not json_mode:
             parser().error("--json must be spelled in full before --")
     except ReportUsageError:
-        if safe_usage:
-            _print_error(f"error: invalid {arguments[0]} arguments, see {arguments[0]} --help")
-        else:
+        if json_mode:
             _json_report(arguments[0], "usage")
+        else:
+            _print_error(f"error: invalid {arguments[0]} arguments, see {arguments[0]} --help")
         return 2
     try:
         if args.command == "validate-config":
@@ -5979,6 +6129,13 @@ def main() -> int:
             _print_checks(args)
         elif args.command == "serve-source":
             serve_source(args)
+        elif args.command == "assemble":
+            (choice,) = installer_choices(args.distro, args.release, args.mode)
+            assemble(choice, args.settings, args.profile, args.answer, args.output)
+            if args.json:
+                _assembly_report()
+            else:
+                print("Validated manifest saved. Next, use build --config with the saved file.")
         elif args.command == "export-template":
             export_template(args)
         elif args.command == "catalog":
