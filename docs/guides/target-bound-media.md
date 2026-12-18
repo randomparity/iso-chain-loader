@@ -36,11 +36,22 @@ The request may also carry `ssh_authorized_keys`, 1 to 16 public keys that are e
 line of 1 to 8,192 characters, and `login_user`, matching `[a-z_][a-z0-9_-]{0,31}`; they appear
 together or not at all, the same bounds hmcpctl applies in built mode. They become top-level fields
 of the composed manifest, so its digest binds them, and they never reach the kernel command line
-or the result ([ADR 0017](../adr/0017-carry-login-values-in-the-manifest.md)). The request may
-also carry `login_admin: true`, only with those two fields and never `false`, which gives the
-login user one passwordless sudoers rule on Rocky, RHEL and Ubuntu media while root stays locked;
-every holder of a listed key is then root on that guest. The digest binds it, the shared block
-cannot carry it, and operator-file media refuses it
+or the result ([ADR 0017](../adr/0017-carry-login-values-in-the-manifest.md)).
+
+Choose a new account for `login_user`. Manifests, target requests and shared blocks refuse
+these exact names on every profile, even when a target overrides the block's login values.
+
+`_apt`, `adm`, `backup`, `bin`, `daemon`, `ftp`, `games`, `halt`, `irc`, `list`, `lp`, `mail`, `man`,
+`news`, `nobody`, `operator`, `proxy`, `root`, `shutdown`, `sync`, `sys`, `uucp`, `www-data`.
+
+This [fixed list](../adr/0049-reserve-base-account-names.md) combines Rocky, RHEL and
+Ubuntu base accounts. Check for other accounts your site or packages create. An existing
+account could receive the supplied SSH keys.
+
+The request may also carry `login_admin: true`, only with the login pair and never `false`.
+On Rocky, RHEL and Ubuntu it gives the login user one passwordless sudoers rule while root
+stays locked. Every holder of a listed key is then root on that guest. The digest binds this
+setting, the shared block cannot carry it, and operator-file media refuses it
 ([ADR 0037](../adr/0037-grant-the-login-user-passwordless-sudo-on-request.md)). The request may
 also carry `failure_poweroff: true`, never `false`, in any media including operator-file media:
 a failed launcher gate then prints `ISO_CHAIN: failed stage=<stage>` and powers the guest off

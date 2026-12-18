@@ -20,6 +20,9 @@ The first version.
 | Install `result.json` | `version` 1 | Written by the `install-*` commands and read by their verifiers. |
 | Evidence record | `version` 1 | Read by the `verify-*-evidence` commands. |
 
+- Manifests, target requests and shared blocks reject
+  [base system account names](docs/adr/0049-reserve-base-account-names.md) as `login_user`
+  on every profile, extending the existing `root` refusal.
 - With `failure_poweroff`, manifest validation rejects operator Kickstart with a missing `%end`,
   unknown top-level section or unbalanced command quote on Fedora, Rocky and RHEL.
 - GRUB prints `ISO_CHAIN: GRUB searching <path>` before each installed-disk search, with the
