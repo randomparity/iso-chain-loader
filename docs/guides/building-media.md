@@ -155,7 +155,7 @@ build the ISO:
 ```sh
 just build-image
 mkdir -p "$HOME/iso-build"
-.venv/bin/python scripts/iso_chain.py container-build --config MANIFEST \\
+.venv/bin/python scripts/iso_chain.py container-build --config MANIFEST \
   --kernel FILE --initramfs FILE --profiles DIR --output "$HOME/iso-build/launcher.iso"
 ```
 
