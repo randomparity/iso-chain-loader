@@ -7,9 +7,11 @@ files. For other distributions see [Fedora](fedora.md), [RHEL](rhel.md),
 
 ## Try the inputs offline
 
-Use the [installed CLI](../../README.md#install) or run `just setup` in a checkout and
-save `repo=$PWD` there. In the latter case replace `iso-chain` below with
-`"$repo/.venv/bin/python" "$repo/scripts/iso_chain.py"`. Use the same version throughout.
+Use the same version throughout. Replace `iso-chain` in the examples according to your setup.
+
+- For the [installed CLI](../../README.md#install), use `"$HOME/iso-chain/bin/iso-chain"`.
+- For a checkout, run `just setup` and set `repo=$PWD` at its root. Use
+  `"$repo/.venv/bin/python" "$repo/scripts/iso_chain.py"`.
 
 Start in a private terminal. Run one command at a time and stop on any error. Use a new
 directory under your home directory. If `iso-build` exists, choose a fresh name and
