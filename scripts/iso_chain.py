@@ -1135,7 +1135,7 @@ def _login_admin(root: dict[str, object], user: str | None) -> bool:
 
 
 def _true_flag(root: dict[str, object], field: str) -> bool:
-    """Return whether the manifest sets an opt-in field (ADR 0038, ADR 0045); only true is canonical."""
+    """Return whether the manifest sets an opt-in (ADR 0038, ADR 0045); only true is canonical."""
     if field not in root:
         return False
     if root[field] is not True:
