@@ -493,6 +493,33 @@ class TargetRequestTests(unittest.TestCase):
         with self.assertRaisesRegex(iso_chain.ValidationError, "block"):
             self.compose_v2(self.v2(), shared)
 
+    def test_composes_overwrite_disk_for_v1_and_v2(self):
+        plain, plain_canonical, plain_digest = self.compose(target_request())
+        self.assertFalse(plain.overwrite_disk)
+        self.assertNotIn(b"overwrite_disk", plain_canonical)
+        manifest, canonical, digest = self.compose(target_request(overwrite_disk=True))
+        self.assertTrue(manifest.overwrite_disk)
+        self.assertIn(b'"overwrite_disk":true', canonical)
+        self.assertNotEqual(digest, plain_digest)
+        self.assertTrue(self.compose_v2(self.v2(overwrite_disk=True))[0].overwrite_disk)
+        self.assertFalse(self.compose_v2(self.v2())[0].overwrite_disk)
+        opaque = "opaque-request-overwrite"
+        for request, compose in (
+            (target_request(overwrite_disk=False), self.compose),
+            (target_request(overwrite_disk=opaque), self.compose),
+            (self.v2(overwrite_disk=1), self.compose_v2),
+            (self.v2(overwrite_disk="true"), self.compose_v2),
+        ):
+            with (
+                self.subTest(request=request),
+                self.assertRaisesRegex(iso_chain.ValidationError, "overwrite_disk") as caught,
+            ):
+                compose(request)
+            self.assertNotIn(opaque, str(caught.exception))
+        shared = {"format": "iso-chain-block-v1", "overwrite_disk": True}
+        with self.assertRaisesRegex(iso_chain.ValidationError, "block"):
+            self.compose_v2(self.v2(), shared)
+
     def test_composes_login_values(self):
         manifest, canonical, _ = self.compose(
             target_request(ssh_authorized_keys=[KEY], login_user="core")
@@ -892,6 +919,24 @@ class ManifestV4Tests(unittest.TestCase):
                 b'"failure_poweroff":true}'
             )
 
+    def test_overwrite_disk_is_optional_digest_bound_and_exact(self):
+        plain, plain_canonical, plain_digest = self.load(manifest_data())
+        self.assertFalse(plain.overwrite_disk)
+        self.assertNotIn(b"overwrite_disk", plain_canonical)
+        manifest, canonical, digest = self.load(manifest_data(overwrite_disk=True))
+        self.assertTrue(manifest.overwrite_disk)
+        self.assertIn(b'"overwrite_disk":true', canonical)
+        self.assertNotEqual(digest, plain_digest)
+        self.assertEqual(iso_chain._canonical_bytes(iso_chain._manifest_data(manifest)), canonical)
+        opaque = "opaque-overwrite"
+        for value in (False, 0, 1, None, "true", opaque, [True]):
+            with (
+                self.subTest(value=value),
+                self.assertRaisesRegex(iso_chain.ValidationError, "overwrite_disk") as caught,
+            ):
+                self.load(manifest_data(overwrite_disk=value))
+            self.assertNotIn(opaque, str(caught.exception))
+
     def test_login_values_are_optional_bounded_and_not_echoed(self):
         keyless, plain, plain_digest = self.load(manifest_data())
         self.assertNotIn(b"login_user", plain)
@@ -1040,6 +1085,37 @@ class ManifestV4Tests(unittest.TestCase):
             entries(iso_chain._grub_config(named, named_digest)),
             entries(iso_chain._grub_config(plain, plain_digest)),
         )
+
+    def test_overwrite_disk_argument_is_added_only_when_set_and_bounded(self):
+        token = "iso_chain.overwrite_disk=1"
+        plain, _, plain_digest = self.load(manifest_data())
+        opted, _, opted_digest = self.load(
+            manifest_data(failure_poweroff=True, overwrite_disk=True), "opted.json"
+        )
+        armed, _, armed_digest = self.load(manifest_data(failure_poweroff=True), "armed.json")
+        before = iso_chain._kernel_arguments(armed, armed_digest, "fedora")
+        after = iso_chain._kernel_arguments(opted, opted_digest, "fedora")
+        self.assertNotIn(token, iso_chain._kernel_arguments(plain, plain_digest, "fedora"))
+        self.assertNotIn(token, before)
+        self.assertEqual(after.index(token), after.index("iso_chain.failure_poweroff=1") + 1)
+        self.assertEqual(
+            [argument for argument in after if argument != token],
+            [argument.replace(armed_digest, opted_digest) for argument in before],
+        )
+        prefix = "http://10.0.2.2:8000/p"
+        base, _, digest = self.load(manifest_data(source=prefix, overwrite_disk=True), "base.json")
+        room = iso_chain.MAX_COMMAND_LINE_BYTES - (
+            len(" ".join(iso_chain._kernel_arguments(base, digest, "fedora")).encode()) + 1
+        )
+        fits, _, digest = self.load(
+            manifest_data(source=prefix + "p" * room, overwrite_disk=True), "fit.json"
+        )
+        iso_chain._kernel_arguments(fits, digest, "fedora")
+        over, _, digest = self.load(
+            manifest_data(source=prefix + "p" * (room + 1), overwrite_disk=True), "over.json"
+        )
+        with self.assertRaisesRegex(iso_chain.ValidationError, "kernel command line exceeds"):
+            iso_chain._kernel_arguments(over, digest, "fedora")
 
     def test_failure_poweroff_argument_is_added_only_when_set_and_bounded(self):
         plain, _, plain_digest = self.load(manifest_data())
@@ -3157,6 +3233,32 @@ class BuildTests(unittest.TestCase):
                 self.assertEqual(config.count("installed_disk"), 2)
                 self.assertNotIn("load_env", config)
 
+    def test_overwrite_disk_menu_has_no_installed_disk(self):
+        text = "PRIVATE_OPERATOR_CANARY\n"
+        for data in (
+            manifest_data(),
+            rocky_manifest_data(ssh_authorized_keys=[KEY], login_user="core"),
+            rocky_manifest_data(profiles={"rocky": dict(rocky_profile(), operator_kickstart=text)}),
+            opensuse_manifest_data(),
+        ):
+            plain, _, plain_digest = iso_chain.load_manifest_bytes(json.dumps(data).encode())
+            data = dict(data, overwrite_disk=True)
+            manifest, _, digest = iso_chain.load_manifest_bytes(json.dumps(data).encode())
+            with self.subTest(profiles=[name for name, _ in manifest.profiles]):
+                config = iso_chain._grub_config(manifest, digest)
+                self.assertTrue(
+                    config.startswith(f'set timeout=5\nset default="{manifest.selected_profile}"\n')
+                )
+                for absent in ("installed_disk", "search", "grubenv", "load_env"):
+                    self.assertNotIn(absent, config)
+                original = iso_chain._grub_config(plain, plain_digest)
+                first = f"menuentry '{plain.profiles[0][0]}'"
+                self.assertEqual(
+                    config[config.index("menuentry") :], original[original.index(first) :]
+                )
+                for block in config.split("menuentry")[1:]:
+                    self.assertLess(len(("menuentry" + block).encode()), 1024)
+
     def test_keyed_menu_requires_the_completion_marker(self):
         search = (
             "set btrfs_relative_path=y\n"
@@ -3340,6 +3442,56 @@ EXPECTED_WATCH = """\
 """
 
 
+ZERO_LINE = "zero=30e14955ebf1352266dc2ff8067e68104607e750abb9d3b36582b8af909fcb58\n"
+
+
+def zero_check(prefix):
+    """ADR 0018's zero first/last MiB check as a guard with this failure prefix renders it."""
+    blank = f"echo '{prefix}: failed blank' >&2; exit 1"
+    return (
+        'sectors=$(cat "/sys/block/$disk/size")\n'
+        f"case \"$sectors\" in '' | *[!0-9]*) {blank} ;; esac\n"
+        "for skip in 0 $((sectors - 2048)); do\n"
+        '    found=$(dd if="/dev/$disk" bs=512 skip="$skip" count=2048 2>/dev/null | sha256sum)\n'
+        f'    [ "${{found%% *}}" = "$zero" ] || {{ {blank}; }}\n'
+        "done\n"
+    )
+
+
+def without_zero_check(text, prefix="iso-chain-disk"):
+    """The expected opted-in guard text: the plain text less its one zero check (ADR 0045)."""
+    assert text.count(ZERO_LINE) == 1 and text.count(zero_check(prefix)) == 1
+    return text.replace(ZERO_LINE, "").replace(zero_check(prefix), "")
+
+
+def run_guard(test, script, data):
+    """Run a guard script against one fake disk holding data; return its status and stderr."""
+    root = Path(test.enterContext(tempfile.TemporaryDirectory()))
+    (root / "block/vda/device").mkdir(parents=True)
+    (root / "block/vda/size").write_text(f"{len(data) // 512}\n")
+    (root / "dev").mkdir()
+    (root / "dev/vda").write_bytes(data)
+    script = script.replace("/sys/block", str(root / "block")).replace(
+        "/dev/$disk", f"{root}/dev/$disk"
+    )
+    script = script.replace("cat >/tmp/", f"cat >{root}/")
+    done = subprocess.run(
+        ["/bin/sh", "-c", script], capture_output=True, text=True, timeout=60, check=False
+    )
+    return done.returncode, done.stderr
+
+
+def guard_script(text):
+    """The tool-owned guard %pre body of a Kickstart, from its set -eu to its %end."""
+    start = text.index(
+        "set -eu\n", text.index("%pre --erroronfail --interpreter=/bin/sh\n# ADR 0018")
+    )
+    return text[start : text.index("%end\n", start)]
+
+
+NONZERO_DISK = b"\x01" * (4 * 1024 * 1024)
+
+
 def armed(text):
     """The default Kickstart text with ADR 0039's trap added after each tool-owned set -eu."""
     return text.replace("set -eu\n", "set -eu\n" + EXPECTED_GUARD_TRAP)
@@ -3360,6 +3512,17 @@ class RockyKickstartTests(unittest.TestCase):
         self.assertEqual(armed_text.count("%onerror"), 1)
         self.assertEqual(armed_text.count("trap "), 3)
         self.assertEqual(armed_text.count("--erroronfail"), plain.count("--erroronfail"))
+
+    def test_overwrite_disk_drops_only_the_zero_check(self):
+        plain = self.render()
+        opted = self.render(overwrite_disk=True)
+        self.assertEqual(opted, without_zero_check(plain))
+        self.assertIn('[ "$count" -eq 1 ]', guard_script(opted))
+        status, error = run_guard(self, guard_script(plain), NONZERO_DISK)
+        self.assertEqual((status, error), (1, "iso-chain-disk: failed blank\n"))
+        self.assertEqual(run_guard(self, guard_script(opted), NONZERO_DISK), (0, ""))
+        both = self.render(overwrite_disk=True, failure_poweroff=True)
+        self.assertEqual(both, without_zero_check(self.render(failure_poweroff=True)))
 
     def test_custom_install_settings(self):
         settings = install_data(
@@ -3624,6 +3787,25 @@ class OperatorKickstartTests(unittest.TestCase):
                 "x" * (1024 * 1024 - overhead) + "\n", failure_poweroff=True
             )
 
+    def test_overwrite_disk_drops_only_the_guards_zero_check(self):
+        text = "%pre\necho operator\n%end\n"
+        for poweroff in (False, True):
+            plain = iso_chain._operator_kickstart(text, failure_poweroff=poweroff).decode()
+            opted = iso_chain._operator_kickstart(
+                text, failure_poweroff=poweroff, overwrite_disk=True
+            ).decode()
+            with self.subTest(failure_poweroff=poweroff):
+                self.assertEqual(opted, without_zero_check(plain))
+                self.assertEqual(opted.count(EXPECTED_WATCH), int(poweroff))
+        plain = iso_chain._operator_kickstart(text, failure_poweroff=False).decode()
+        opted = without_zero_check(plain)
+        self.assertEqual(run_guard(self, guard_script(plain), NONZERO_DISK)[0], 1)
+        self.assertEqual(run_guard(self, guard_script(opted), NONZERO_DISK), (0, ""))
+        profile = dict(rocky_profile(), operator_kickstart=text)
+        data = rocky_manifest_data(profiles={"rocky": profile}, overwrite_disk=True)
+        manifest, _, _ = iso_chain.load_manifest_bytes(json.dumps(data).encode())
+        self.assertEqual(iso_chain._profile_kickstart(manifest, "rocky")[1].decode(), opted)
+
     def run_watcher(self, header, *, log="", pane="0 ", system="running"):
         """Run the composed watcher against fake installer state; return its console and power-off."""
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -3729,6 +3911,13 @@ class RhelKickstartTests(unittest.TestCase):
                 self.assertNotIn("%onerror", plain)
                 self.assertEqual(armed_text, armed(plain) + EXPECTED_FAILURE_HOOK)
                 self.assertEqual(armed_text.count("trap "), 3)
+
+    def test_overwrite_disk_drops_only_the_zero_check(self):
+        plain = self.render(rhel_manifest_data, "rhel")
+        opted = self.render(rhel_manifest_data, "rhel", overwrite_disk=True)
+        self.assertEqual(opted, without_zero_check(plain))
+        self.assertEqual(run_guard(self, guard_script(plain), NONZERO_DISK)[0], 1)
+        self.assertEqual(run_guard(self, guard_script(opted), NONZERO_DISK), (0, ""))
 
     def test_template_matches_rockys_apart_from_its_header_and_volume_group(self):
         def split(text):
@@ -4178,6 +4367,32 @@ class UbuntuUserDataTests(unittest.TestCase):
         script = hook[0][2]
         self.assertIn("ISO_CHAIN: failed stage=installer", script)
         self.assertLess(script.index("ISO_CHAIN"), script.index("systemctl poweroff --force"))
+
+    def test_overwrite_disk_drops_only_the_early_guards_zero_check(self):
+        field = "profiles.ubuntu.operator_user_data"
+        text = self.operator_text({"version": 1, "early-commands": [["echo", "early"]]})
+        operator = dict(ubuntu_profile(), operator_user_data=text)
+        pairs = (
+            (self.render(), self.render(overwrite_disk=True)),
+            (
+                iso_chain._operator_user_data(text, field),
+                iso_chain._operator_user_data(text, field, overwrite_disk=True),
+            ),
+        )
+        data = ubuntu_manifest_data(profiles={"ubuntu": operator}, overwrite_disk=True)
+        manifest, _, _ = iso_chain.load_manifest_bytes(json.dumps(data).encode())
+        self.assertEqual(iso_chain._profile_user_data(manifest, "ubuntu"), pairs[1][1])
+        for plain, opted in pairs:
+            plain, opted = self.document(plain), self.document(opted)
+            script = plain["early-commands"][0][2]
+            expected = without_zero_check(script, "autoinstall-disk")
+            self.assertEqual(opted["early-commands"][0], ["sh", "-c", expected])
+            self.assertEqual(
+                {**opted, "early-commands": opted["early-commands"][1:]},
+                {**plain, "early-commands": plain["early-commands"][1:]},
+            )
+            self.assertEqual(run_guard(self, script, NONZERO_DISK)[0], 1)
+            self.assertEqual(run_guard(self, expected, NONZERO_DISK), (0, ""))
 
     def test_failure_poweroff_adds_error_commands_to_operator_user_data(self):
         field = "profiles.ubuntu.operator_user_data"
@@ -5083,6 +5298,39 @@ class InstallTests(unittest.TestCase):
                 self.assertRaisesRegex(iso_chain.ValidationError, "install-rocky requires"),
             ):
                 iso_chain.install_rocky(self.args(config=config))
+            run.assert_not_called()
+            phase.assert_not_called()
+        self.assertFalse(self.output.exists())
+
+    def test_unattended_install_refuses_overwrite_disk_media(self):
+        text = "PRIVATE_OPERATOR_CANARY\n"
+        fedora = dict(manifest_data()["profiles"]["fedora"], operator_kickstart=text)
+        del fedora["kickstart"]
+        cases = (
+            (
+                iso_chain.install_rocky,
+                rocky_manifest_data(ssh_authorized_keys=[KEY], login_user="c"),
+            ),
+            (
+                iso_chain.install_ubuntu,
+                ubuntu_manifest_data(ssh_authorized_keys=[KEY], login_user="c"),
+            ),
+            (iso_chain.install_fedora, manifest_data(profiles={"fedora": fedora})),
+        )
+        for command, data in cases:
+            config = self.root / f"{command.__name__}.json"
+            config.write_bytes(
+                iso_chain.load_manifest_bytes(json.dumps(dict(data, overwrite_disk=True)).encode())[
+                    1
+                ]
+            )
+            with (
+                self.subTest(command=command.__name__),
+                mock.patch("scripts.iso_chain.subprocess.run") as run,
+                mock.patch("scripts.iso_chain._run_qemu_phase") as phase,
+                self.assertRaisesRegex(iso_chain.ValidationError, "overwrite_disk.*ADR 0045"),
+            ):
+                command(self.args(config=config))
             run.assert_not_called()
             phase.assert_not_called()
         self.assertFalse(self.output.exists())

@@ -59,7 +59,8 @@ which is where openSUSE's snapper layout keeps them (ADR 0024). When it finds on
 `login_user` adds the entry only when that `grubenv` also holds `iso_chain_installed=1`, which its
 unattended install writes last (ADR 0020, ADR 0021). Any other ISO boots a disk whose install was
 interrupted after its installer wrote `grubenv`; zero the disk's first and last MiB to reinstall it
-(ADR 0025). Each search that finds nothing took about 26 to 43 seconds under QEMU TCG. The menu
+(ADR 0025), or [opt in to overwriting it](#install-over-a-disk-that-is-not-blank). Each search that
+finds nothing took about 26 to 43 seconds under QEMU TCG. The menu
 then waits five seconds for a selection and boots the default: the installed disk if one was found,
 otherwise the manifest's default profile. Use the console arrows and Enter to select another
 allowed profile; name that profile explicitly when verifying.
@@ -70,7 +71,8 @@ first and last MiB read as zero bytes. Otherwise it prints `disk-settle: failed`
 failed count=<n>`, or `disk-blank: failed`, then `disk: failed`, and stops without writing to any
 disk; to reinstall, zero the disk's first and last MiB first. VIOS `mklv` does not zero a newly
 created logical volume: residual data can trigger `disk-blank: failed` even before its first
-install. Zero the intended install target's first and last MiB before that first install too.
+install. Zero the intended install target's first and last MiB before that first install too, or
+[opt in to overwriting it](#install-over-a-disk-that-is-not-blank).
 A disk that needs another driver is
 not counted, so while a PCI mass-storage or Fibre Channel controller, or a VIO vSCSI or NPIV
 adapter, has no bound driver, the launcher refuses first with `disk-controller: failed unbound=<n>`,
@@ -81,6 +83,29 @@ SHA-256. It then downloads and checks Fedora's kernel and initrd and the pinned 
 `repomd.xml` from `source`, loads the kernel with kexec, and starts Fedora Anaconda with
 `inst.ks=cdrom:LABEL=<volume ID>:<path>`, static IPv4, and the manifest's repository. It does not
 fall back to DHCP, IPv6, another source, another device, or another profile.
+
+### Install over a disk that is not blank
+
+A manifest or target request with `overwrite_disk: true`, never `false`, lets the ISO install over
+a disk that still holds data, such as a recycled virtual disk or a VIOS logical volume
+([ADR 0045](../adr/0045-install-over-a-disk-that-is-not-blank-on-request.md)). The digest binds it,
+the shared block cannot carry it, and any media accept it, including interactive and operator-file
+media. Without it, media, digests and behavior are unchanged.
+
+- **It destroys the disk's contents.** The installer repartitions the one disk. It is not secure
+  erasure: the installer overwrites only what its partitioning and file systems write.
+- **Every boot from the ISO reinstalls.** The menu has no `installed disk` entry, so its default is
+  the selected profile whatever the disk holds, including a finished install from the same ISO.
+  Unattended installs end in a reboot, so a still-attached ISO starts another install with nobody
+  present. Detach the ISO or change the boot order once the install finishes.
+- **Only the zero check is skipped.** The launcher (it still prints `disk: passed` and writes no
+  disk) and the Rocky, RHEL and Ubuntu guards, derived or operator-composed, skip the zero first and
+  last MiB check. The controller check and the exactly-one-disk count still refuse.
+- **Interactive media and operator files.** On interactive media the person at the installer
+  chooses to reuse or erase the disk. An operator file must clear the disk itself, for example with
+  `zerombr` and `clearpart --all --initlabel`; `build` does not check that.
+- **Install harnesses.** `install-rocky`, `install-ubuntu` and `install-fedora` with operator
+  configuration refuse such media, because their boot phase keeps the ISO attached.
 
 ### Installer evidence
 

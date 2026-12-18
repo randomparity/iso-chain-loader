@@ -14,6 +14,10 @@ Accepted
 > (2026-10-29): media whose profiles carry operator installer configuration also select the
 > completion menu, and `build` composes that Kickstart; the statement that `build` neither renders
 > nor edits a Fedora Kickstart holds for the `kickstart` artifact only.
+>
+> **Amended by [ADR 0045](0045-install-over-a-disk-that-is-not-blank-on-request.md)**
+> (2026-12-17): installs still write the marker last, but media with `overwrite_disk: true` do not
+> read it; their menu always defaults to the installer.
 
 ## Context
 

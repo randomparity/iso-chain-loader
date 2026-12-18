@@ -983,6 +983,30 @@ for guarded_cmdline in "$ubuntu_cmdline" "$rocky_cmdline" "$opensuse_cmdline"; d
     if grep -q -e '^curl ' -e '^kexec ' "$RUN_CALLS"; then fail "non-Fedora refusal reached a handoff"; fi
 done
 
+# ADR 0045: the opt-in skips only the zero first/last MiB check; it still reads, never writes.
+overwrite_arg=' iso_chain.overwrite_disk=1'
+for guarded_cmdline in "$(command_line)" "$ubuntu_cmdline" "$rocky_cmdline" "$opensuse_cmdline"; do
+    for fault in disk-head disk-tail disk-small; do
+        run_launcher "eth0" "$fault" 206 "$guarded_cmdline$overwrite_arg"
+        grep -qx 'disk: passed' "$RUN_OUTPUT" || fail "opted-in $fault was refused"
+        grep -q '^kexec ' "$RUN_CALLS" || fail "opted-in $fault did not reach kexec"
+        test "$RUN_DISKS_BEFORE" = "$RUN_DISKS_AFTER" || fail "opted-in $fault changed a disk"
+    done
+done
+for fault in disk-settle disk-none disk-two controller-pci-storage controller-vio-vscsi; do
+    run_launcher "eth0" "$fault" 206 "$(command_line)$overwrite_arg"
+    test "$RUN_STATUS" -ne 0 || fail "opted-in $fault unexpectedly succeeded"
+    grep -qx 'disk: failed' "$RUN_OUTPUT" || fail "opted-in $fault missed fixed marker"
+    if grep -q -e '^mount ' -e '^curl ' -e '^kexec ' "$RUN_CALLS"; then
+        fail "opted-in $fault reached a handoff"
+    fi
+done
+assert_configuration_rejected "repeated overwrite" "$(command_line)$overwrite_arg$overwrite_arg"
+for token in ' iso_chain.overwrite_disk=0' ' iso_chain.overwrite_disk=' \
+    ' iso_chain.overwrite_disk=true'; do
+    assert_configuration_rejected "overwrite token '$token'" "$(command_line)$token"
+done
+
 # ADR 0036: an installed host name replaces lpar in the installer's host name field.
 host_args=' iso_chain.hostname=node.example.test'
 run_launcher "eth0" "" 206 "$(command_line)$host_args"

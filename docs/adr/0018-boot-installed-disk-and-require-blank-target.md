@@ -27,6 +27,11 @@ Accepted
 > no longer holds. The Fedora `installed disk` entry booted the installed kernel through the ISO's
 > GRUB. Whether a replayed entry boots after a CAS reboot is still unproven; see
 > [the record](../experiments/2026-10-17-powervm-cas-reboot.md).
+>
+> **Amended by [ADR 0045](0045-install-over-a-disk-that-is-not-blank-on-request.md)**
+> (2026-12-17): media whose manifest sets `overwrite_disk: true` have no installed-disk entry, and
+> their launcher and installer guards skip the zero first and last MiB check; the disk count and
+> controller check still apply.
 
 ## Context
 

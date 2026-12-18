@@ -340,6 +340,7 @@ parse_arguments() {
     hostname=''
     hostname_seen=''
     poweroff_seen=''
+    overwrite_disk=''
     mac=''
     address=''
     dns=''
@@ -385,6 +386,10 @@ parse_arguments() {
         iso_chain.failure_poweroff=1)
             [ -z "$poweroff_seen" ] || return 1
             poweroff_seen=1
+            ;;
+        iso_chain.overwrite_disk=1)
+            [ -z "$overwrite_disk" ] || return 1
+            overwrite_disk=1
             ;;
         iso_chain.mac=*)
             [ -z "$mac" ] || return 1
@@ -647,6 +652,7 @@ check_controllers() {
 
 check_disk() {
     # ADR 0018: exactly one non-optical disk, zero in its first and last MiB; read only.
+    # ADR 0045: the overwrite opt-in skips only the zero check.
     udevadm settle --timeout=60 || { stage_failure disk-settle; return 1; }
     check_controllers || return 1
     disk_count=0
@@ -660,6 +666,7 @@ check_disk() {
         printf 'disk-count: failed count=%s\n' "$disk_count" >&2
         return 1
     }
+    [ -z "$overwrite_disk" ] || return 0
     sectors=$(cat "$sys_block/$disk/size") || sectors=
     case "$sectors" in '' | *[!0-9]*) stage_failure disk-blank; return 1 ;; esac
     # A disk under 2,048 sectors reads short, so its digest cannot match either.
