@@ -5704,7 +5704,7 @@ def parser(*, json_errors: bool = False) -> argparse.ArgumentParser:
             "List matching releases, modes, answers, source preparation commands, trust\n"
             "and build prerequisites offline. Filters must match together or the command exits 2."
         ),
-        epilog="Example:\n  iso-chain catalog --distro rhel --mode operator --format json",
+        epilog="Example:\n  python scripts/iso_chain.py catalog --distro rhel --mode operator --format json",
         allow_abbrev=False,
     )
     listing.add_argument("--distro", help="Distribution name in lower case")
