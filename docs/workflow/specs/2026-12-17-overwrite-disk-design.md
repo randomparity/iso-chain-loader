@@ -35,7 +35,7 @@ refuses the install, and the operator must zero the disk by hand.
 - **Owner.** `scripts/iso_chain.py` keeps owning parsing and rendering; the launcher owns its own
   check. `_failure_poweroff` becomes `_true_flag(root, field)` for both fields (two callers).
 - **Guards.** One helper, `_without_zero_check(script)`, deletes the `zero=` line and the block from
-  `sectors=$(cat` through the loop's `done` in a tool-owned guard script, raising `AssertionError`
+  `sectors=$(cat` through the loop's `done` in a tool-owned guard script, raising `ValueError`
   if either is absent (templates are tool-owned). `_kickstart`, `_operator_kickstart`,
   `_ubuntu_user_data` and `_operator_user_data` apply it when `manifest.overwrite_disk` is set.
   `_operator_kickstart` and `_operator_user_data` gain a keyword `overwrite_disk: bool = False`;
