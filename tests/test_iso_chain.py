@@ -5302,6 +5302,39 @@ class InstallTests(unittest.TestCase):
             phase.assert_not_called()
         self.assertFalse(self.output.exists())
 
+    def test_unattended_install_refuses_overwrite_disk_media(self):
+        text = "PRIVATE_OPERATOR_CANARY\n"
+        fedora = dict(manifest_data()["profiles"]["fedora"], operator_kickstart=text)
+        del fedora["kickstart"]
+        cases = (
+            (
+                iso_chain.install_rocky,
+                rocky_manifest_data(ssh_authorized_keys=[KEY], login_user="c"),
+            ),
+            (
+                iso_chain.install_ubuntu,
+                ubuntu_manifest_data(ssh_authorized_keys=[KEY], login_user="c"),
+            ),
+            (iso_chain.install_fedora, manifest_data(profiles={"fedora": fedora})),
+        )
+        for command, data in cases:
+            config = self.root / f"{command.__name__}.json"
+            config.write_bytes(
+                iso_chain.load_manifest_bytes(json.dumps(dict(data, overwrite_disk=True)).encode())[
+                    1
+                ]
+            )
+            with (
+                self.subTest(command=command.__name__),
+                mock.patch("scripts.iso_chain.subprocess.run") as run,
+                mock.patch("scripts.iso_chain._run_qemu_phase") as phase,
+                self.assertRaisesRegex(iso_chain.ValidationError, "overwrite_disk.*ADR 0045"),
+            ):
+                command(self.args(config=config))
+            run.assert_not_called()
+            phase.assert_not_called()
+        self.assertFalse(self.output.exists())
+
     def test_install_rocky_reboots_into_the_disk_with_the_iso_and_nic_attached(self):
         self.rocky_config()
         calls = []

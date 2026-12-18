@@ -3483,6 +3483,11 @@ def _install_unattended(args: argparse.Namespace, distribution: str, manifest: M
             f"install-{distribution} requires a selected {distribution.capitalize()} profile "
             "with login values or operator configuration"
         )
+    if manifest.overwrite_disk:
+        raise ValidationError(
+            f"install-{distribution} refuses overwrite_disk media: its boot phase keeps the ISO "
+            "attached and would reinstall; detach the ISO to boot the installed disk (ADR 0045)"
+        )
     run = _install_run(args, 2)
     with tempfile.TemporaryDirectory(prefix=".iso-chain-install-", dir=run.parent) as temporary:
         root = Path(temporary)
