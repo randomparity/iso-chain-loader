@@ -103,6 +103,7 @@ OPTIONAL_ROOT_FIELDS = frozenset(
         "hostname",
         "login_admin",
         "failure_poweroff",
+        "overwrite_disk",
     }
 )
 # ADR 0037: the one rule the opt-in grants the login user, rendered verbatim after the user name.
@@ -377,6 +378,7 @@ class Manifest:
     hostname: str | None = None
     login_admin: bool = False
     failure_poweroff: bool = False
+    overwrite_disk: bool = False
 
     @property
     def host_name(self) -> str:
@@ -456,6 +458,7 @@ def _manifest_error(field: str, rule: str) -> None:
         "hostname",
         "login_admin",
         "failure_poweroff",
+        "overwrite_disk",
         "login_user",
         "ssh_authorized_keys",
         "network",
@@ -1022,7 +1025,13 @@ def _compose_target_v2(request: object, base: Path, block: Path | None) -> bytes
     }
     composed.update(
         (key, request[key])
-        for key in ("operation_binding", "hostname", "login_admin", "failure_poweroff")
+        for key in (
+            "operation_binding",
+            "hostname",
+            "login_admin",
+            "failure_poweroff",
+            "overwrite_disk",
+        )
         if key in request
     )
     try:
@@ -1125,12 +1134,12 @@ def _login_admin(root: dict[str, object], user: str | None) -> bool:
     return True
 
 
-def _failure_poweroff(root: dict[str, object]) -> bool:
-    """Return whether the manifest opts in to ADR 0038's power-off; only true is canonical."""
-    if "failure_poweroff" not in root:
+def _true_flag(root: dict[str, object], field: str) -> bool:
+    """Return whether the manifest sets an opt-in field (ADR 0038, ADR 0045); only true is canonical."""
+    if field not in root:
         return False
-    if root["failure_poweroff"] is not True:
-        _manifest_error("failure_poweroff", "must be true when present")
+    if root[field] is not True:
+        _manifest_error(field, "must be true when present")
     return True
 
 
@@ -1339,7 +1348,7 @@ def load_manifest_bytes(encoded: bytes) -> tuple[Manifest, bytes, str]:
         _manifest_error("operation_binding", "must be 32 lower-case hex digits")
     keys, user = _login(root)
     login_admin = _login_admin(root, user)
-    failure_poweroff = _failure_poweroff(root)
+    failure_poweroff = _true_flag(root, "failure_poweroff")
     if failure_poweroff:
         _refuse_operator_failure_hook(profiles)
     network = _validate_network(root["network"])
@@ -1375,6 +1384,7 @@ def load_manifest_bytes(encoded: bytes) -> tuple[Manifest, bytes, str]:
         hostname=hostname,
         login_admin=login_admin,
         failure_poweroff=failure_poweroff,
+        overwrite_disk=_true_flag(root, "overwrite_disk"),
     )
     if "install" in root:
         manifest = replace(manifest, install=_install_config(root["install"], manifest))
@@ -1439,6 +1449,8 @@ def _manifest_data(manifest: Manifest) -> dict[str, object]:
         result["hostname"] = manifest.hostname
     if manifest.failure_poweroff:
         result["failure_poweroff"] = True
+    if manifest.overwrite_disk:
+        result["overwrite_disk"] = True
     if manifest.login_user is not None:
         result["ssh_authorized_keys"] = list(manifest.ssh_authorized_keys)
         result["login_user"] = manifest.login_user
@@ -1516,6 +1528,8 @@ def _kickstart(manifest: Manifest, distribution: str) -> bytes:
     ]
     template = RHEL_KICKSTART if distribution == "rhel" else ROCKY_KICKSTART
     content = template.read_bytes()
+    if manifest.overwrite_disk:
+        content = _without_zero_check(content.decode()).encode()
     if distribution == "rocky" and manifest.install is not None:
         install = manifest.install
         content = content.replace(b"\nlang en_US.UTF-8\n", f"\nlang {install.locale}\n".encode())
@@ -1531,6 +1545,15 @@ def _kickstart(manifest: Manifest, distribution: str) -> bytes:
     if len(rendered) > MAX_KICKSTART_BYTES:
         raise ValidationError("rendered Kickstart exceeds 1 MiB")
     return rendered
+
+
+def _without_zero_check(script: str) -> str:
+    """Return a tool-owned guard without ADR 0018's zero first/last MiB check (ADR 0045)."""
+    zero = script.index("\nzero=") + 1
+    script = script[:zero] + script[script.index("\n", zero) + 1 :]
+    start = script.index('sectors=$(cat "/sys/block/$disk/size")\n')
+    end = script.index("done\n", start) + len("done\n")
+    return script[:start] + script[end:]
 
 
 def _arm_scripts(text: str) -> str:
@@ -1550,7 +1573,9 @@ def _profile_kickstart(manifest: Manifest, name: str) -> tuple[Artifact, bytes |
         ):
             return None
         rendered = _operator_kickstart(
-            profile.operator_text, failure_poweroff=manifest.failure_poweroff
+            profile.operator_text,
+            failure_poweroff=manifest.failure_poweroff,
+            overwrite_disk=manifest.overwrite_disk,
         )
     elif profile.distribution in ("rocky", "rhel") and manifest.login_user is not None:
         rendered = _kickstart(manifest, profile.distribution)
@@ -1577,6 +1602,10 @@ def _ubuntu_user_data(manifest: Manifest) -> bytes:
     if network.dns:
         ethernet["nameservers"] = {"addresses": list(network.dns)}
     autoinstall = json.loads(UBUNTU_AUTOINSTALL.read_text())
+    if manifest.overwrite_disk:
+        autoinstall["early-commands"][0][2] = _without_zero_check(
+            autoinstall["early-commands"][0][2]
+        )
     if manifest.install is not None:
         autoinstall["timezone"] = manifest.install.timezone
         autoinstall["locale"] = manifest.install.locale
@@ -1627,22 +1656,27 @@ def _profile_user_data(manifest: Manifest, name: str) -> bytes | None:
             profile.operator_text,
             f"profiles.{name}.operator_user_data",
             failure_poweroff=manifest.failure_poweroff,
+            overwrite_disk=manifest.overwrite_disk,
         )
     if manifest.login_user is None:
         return None
     return _ubuntu_user_data(manifest)
 
 
-def _operator_kickstart(text: str, *, failure_poweroff: bool) -> bytes:
+def _operator_kickstart(
+    text: str, *, failure_poweroff: bool, overwrite_disk: bool = False
+) -> bytes:
     """Return ADR 0018's guard, the operator Kickstart unchanged, then ADR 0021's marker.
 
     With the ADR 0038 opt-in, the guard ends by starting ADR 0044's watcher and ADR 0039's failure
-    hook follows the marker.
+    hook follows the marker. With the ADR 0045 opt-in, the guard has no zero check.
     """
     # Anaconda runs %pre scripts in file order before installing and %post scripts in file order
     # after it, so the guard precedes every operator section and the marker follows them all.
     template = ROCKY_KICKSTART.read_text()
     check = template[template.index(GUARD_START) : template.index("cat >/tmp/iso-chain-disk")]
+    if overwrite_disk:
+        check = _without_zero_check(check)
     guard = (
         "%pre --erroronfail --interpreter=/bin/sh\n"
         "# ADR 0018, ADR 0034: the blank-disk guard runs before every operator section.\n"
@@ -1712,14 +1746,19 @@ def _operator_autoinstall(text: str, field: str) -> dict[str, object]:
     return autoinstall
 
 
-def _operator_user_data(text: str, field: str, *, failure_poweroff: bool = False) -> bytes:
+def _operator_user_data(
+    text: str, field: str, *, failure_poweroff: bool = False, overwrite_disk: bool = False
+) -> bytes:
     """Return operator user data with the template's guard first and marker last (ADR 0034)."""
     autoinstall = _operator_autoinstall(text, field)
     early, late = autoinstall.get("early-commands", []), autoinstall.get("late-commands", [])
     template = json.loads(UBUNTU_AUTOINSTALL.read_text())
+    guard = template["early-commands"][0]
+    if overwrite_disk:
+        guard = [*guard[:2], _without_zero_check(guard[2])]
     autoinstall = {
         **autoinstall,
-        "early-commands": [template["early-commands"][0], *early],
+        "early-commands": [guard, *early],
         "late-commands": [*late, template["late-commands"][-1]],
         **({"error-commands": FAILURE_UBUNTU_ERROR_COMMANDS} if failure_poweroff else {}),
     }
@@ -1771,6 +1810,7 @@ def _kernel_arguments(manifest: Manifest, digest: str, profile: str) -> list[str
         f"iso_chain.lpar={manifest.lpar}",
         *([f"iso_chain.hostname={manifest.hostname}"] if manifest.hostname else []),
         *(["iso_chain.failure_poweroff=1"] if manifest.failure_poweroff else []),
+        *(["iso_chain.overwrite_disk=1"] if manifest.overwrite_disk else []),
         f"iso_chain.mac={manifest.network.mac}",
         f"iso_chain.address={manifest.network.address}",
         *(
@@ -1980,6 +2020,9 @@ def _grub_config(manifest: Manifest, digest: str) -> str:
     header = f'set timeout=5\nset default="{manifest.selected_profile}"\n'
     keyed = manifest.login_user is not None or _operator_mode(manifest)
     menu = COMPLETION_MENU if keyed else INSTALLED_DISK_MENU
+    # ADR 0045: with the opt-in every boot from the ISO starts the selected installer.
+    if manifest.overwrite_disk:
+        menu = ""
     return header + "".join(variables) + menu + "".join(entries)
 
 
@@ -2082,10 +2125,17 @@ def _configuration_manifest(args: argparse.Namespace) -> tuple[Manifest, bytes, 
         field = f"profiles.{name}.{OPERATOR_FIELDS[profile.distribution]}"
         if profile.distribution == "ubuntu":
             _operator_user_data(
-                profile.operator_text, field, failure_poweroff=loaded[0].failure_poweroff
+                profile.operator_text,
+                field,
+                failure_poweroff=loaded[0].failure_poweroff,
+                overwrite_disk=loaded[0].overwrite_disk,
             )
         else:
-            _operator_kickstart(profile.operator_text, failure_poweroff=loaded[0].failure_poweroff)
+            _operator_kickstart(
+                profile.operator_text,
+                failure_poweroff=loaded[0].failure_poweroff,
+                overwrite_disk=loaded[0].overwrite_disk,
+            )
         if profile.distribution not in OPERATOR_STAGED_DISTRIBUTIONS:
             _manifest_error(field, "build does not stage this distribution's file yet (ADR 0034)")
     for name, _ in loaded[0].profiles:
