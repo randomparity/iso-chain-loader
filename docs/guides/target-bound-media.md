@@ -55,8 +55,12 @@ and Ubuntu profiles apply them, as their unattended installs
 ([Rocky](rocky.md#unattended-installation), [RHEL](rhel.md#unattended-installation),
 [Ubuntu](ubuntu.md#unattended-installation)) describe, so `build` and
 `container-build` refuse a manifest carrying them unless every profile is Rocky or RHEL, or every
-profile is Ubuntu. Requests
-and manifests may be up to 2 MiB.
+profile is Ubuntu. The request may also carry `overwrite_disk: true`, never `false`, in any media:
+every boot from the ISO then starts the installer, which repartitions the disk whatever it holds,
+so detach the ISO or change the boot order after the install. The digest binds it and the shared
+block cannot carry it; it destroys the disk's contents and is not secure erasure
+([Install over a disk that is not blank](verification.md#install-over-a-disk-that-is-not-blank)).
+Requests and manifests may be up to 2 MiB.
 
 A bound request must be published, and only a bound request may be. The operator configures the
 fixed part of the command, and only the request path varies:

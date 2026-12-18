@@ -119,7 +119,8 @@ key is one quoted value. Its autoinstall configuration:
   every interface;
 - ends with a late command that sets `iso_chain_installed=1` in the installed `grubenv`, then
   reboots. A keyed ISO's menu boots an installed disk only when that marker is set, so an
-  install interrupted earlier stays on the installer entry, whose blank-disk guard refuses it.
+  install interrupted earlier stays on the installer entry, whose blank-disk guard refuses it
+  unless the manifest sets [`overwrite_disk`](verification.md#install-over-a-disk-that-is-not-blank).
 
 `build` refuses an `lpar` ending in `-` when no `hostname` is set, which is not a valid host name,
 `root` as the login user,
@@ -154,7 +155,8 @@ document as `/user-data` beside an empty `/meta-data` and binds its size and SHA
 command line, as for the derived user data. The composition puts the blank-disk guard (exactly one
 non-optical disk, zero first and last MiB) first in `early-commands` and the `grubenv` completion
 marker last in `late-commands`, your other keys and commands unchanged; the document may not exceed
-1 MiB once composed. The ISO's menu then boots only a marked disk. With `failure_poweroff: true` the
+1 MiB once composed. The ISO's menu then boots only a marked disk, unless the manifest sets
+[`overwrite_disk`](verification.md#install-over-a-disk-that-is-not-blank). With `failure_poweroff: true` the
 composition also adds the fixed `error-commands` failure hook, and the build refuses a file whose
 autoinstall object already has an `error-commands` key
 ([failure end state](verification.md#ubuntu-autoinstall)).

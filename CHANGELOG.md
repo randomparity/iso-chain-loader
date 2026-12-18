@@ -29,3 +29,9 @@ The first version.
   Kickstart command error. Before, Anaconda waited without the marker. Operator Kickstart media
   without the setting are unchanged.
 - Support Python 3.12 and later. Before, the script needed Python 3.14.
+- Add the optional manifest and target-request field `overwrite_disk`, only `true`. With it the
+  kernel command line carries `iso_chain.overwrite_disk=1`, the menu has no `installed disk` entry
+  so every boot from the ISO starts the installer, and the launcher and the rendered Rocky, RHEL and
+  Ubuntu guards skip the zero first and last MiB check. It destroys the disk's contents and is not
+  secure erasure. `install-rocky`, `install-ubuntu` and `install-fedora` with operator
+  configuration refuse such media with exit status 2. Media without the field are unchanged.

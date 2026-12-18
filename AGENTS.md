@@ -53,6 +53,12 @@ HMC/VIOS orchestration belongs to #6; firmware security and native PowerVM proof
   [btrfs](docs/adr/0024-resolve-installed-disk-paths-in-the-btrfs-default-subvolume.md),
   [unkeyed](docs/adr/0025-keep-the-grubenv-only-rule-on-unkeyed-media.md),
   [operator](docs/adr/0034-carry-operator-installer-configuration-in-the-manifest.md)).
+- Manifest and target `overwrite_disk` is optional, only `true`, digest bound and valid with any
+  media. It drops the installed-disk menu, so every ISO boot reinstalls, and skips only the zero
+  check in the launcher (`iso_chain.overwrite_disk=1`) and the rendered Rocky, RHEL and Ubuntu
+  guards; the count and controller checks stay and the launcher writes no disk. It destroys the
+  disk's contents and is not secure erasure; `install-rocky`, `install-ubuntu` and operator
+  `install-fedora` refuse it ([ADR 0045](docs/adr/0045-install-over-a-disk-that-is-not-blank-on-request.md)).
 - Login values travel only in the digest-bound manifest; build refuses them unless every carried
   profile applies them. Preserve derived Rocky/RHEL Kickstart and Ubuntu user data and grant the
   login user no administrative access unless the digest-bound `login_admin: true` opts in to one

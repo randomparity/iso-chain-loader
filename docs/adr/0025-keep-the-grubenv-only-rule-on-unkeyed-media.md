@@ -8,6 +8,9 @@ Accepted
 > (2026-10-29): the `grubenv`-only rule applies to unkeyed media without operator installer
 > configuration; an opt-in field now carries the marker, which the rejected manifest-field option
 > below declined for lack of a request.
+>
+> **Amended by [ADR 0045](0045-install-over-a-disk-that-is-not-blank-on-request.md)**
+> (2026-12-17): unkeyed media with `overwrite_disk: true` have no installed-disk entry either.
 
 ## Context
 

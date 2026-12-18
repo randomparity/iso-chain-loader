@@ -100,7 +100,9 @@ Kickstart, and passes `inst.ks=cdrom:LABEL=...` beside `inst.repo=`. The Kicksta
 - in a last `%post`, after the user and keys exist, sets `iso_chain_installed=1` in
   `/boot/grub2/grubenv` (ADR 0021), then reboots, so the ISO's `installed disk` entry boots the new
   system. An install interrupted before that step stays on the Rocky entry, whose blank-disk guard
-  refuses the disk. A disk installed from keyed Rocky media built before this marker existed needs
+  refuses the disk unless the manifest sets
+  [`overwrite_disk`](verification.md#install-over-a-disk-that-is-not-blank). A disk installed from
+  keyed Rocky media built before this marker existed needs
   `grub2-editenv /boot/grub2/grubenv set iso_chain_installed=1` before keyed media boots it.
 
 `build` refuses `root` as the login user, which stays locked. It also refuses a key starting with `-`
@@ -156,7 +158,8 @@ Every profile in the manifest must then carry an operator file, and the manifest
 launcher hands off as it does for the derived Kickstart. The composition is a fixed `%pre` blank-disk
 guard (exactly one non-optical disk, zero first and last MiB), your text unchanged, then a last
 `%post` that sets `iso_chain_installed=1` in `/boot/grub2/grubenv`; the file may not exceed 1 MiB
-once composed. The ISO's menu then boots only a marked disk. With `failure_poweroff: true` the
+once composed. The ISO's menu then boots only a marked disk, unless the manifest sets
+[`overwrite_disk`](verification.md#install-over-a-disk-that-is-not-blank). With `failure_poweroff: true` the
 composition also ends with the fixed `cmdline` and
 `%onerror` failure block, the guard starts a watcher for the operator failures that block misses, and
 the build refuses a file with a line that starts `%onerror`,
