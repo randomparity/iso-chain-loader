@@ -16,10 +16,12 @@ The first version.
 | Shared block | `iso-chain-block-v1` | Read with `--block-config`, for a v2 target request. |
 | Producer result | `iso-chain-media-v1` | Printed by `build`, `container-build` and `inspect --result`. |
 | JSON report | `iso-chain-report-v1` | Printed with `--json`. |
+| Installer choices | `iso-chain-catalog-v1` | Printed by `catalog --format json`. |
 | Task description | `iso-chain-describe-v1` | Printed by `describe`. |
 | Install `result.json` | `version` 1 | Written by the `install-*` commands and read by their verifiers. |
 | Evidence record | `version` 1 | Read by the `verify-*-evidence` commands. |
 
+- Add [catalog](README.md#support-matrix) for offline selection by distro, release and mode.
 - Manifests, target requests and shared blocks reject
   [base system account names](docs/adr/0049-reserve-base-account-names.md) as `login_user`
   on every profile, extending the existing `root` refusal.

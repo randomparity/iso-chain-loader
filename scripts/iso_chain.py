@@ -209,6 +209,7 @@ KICKSTART_SECTIONS = frozenset(
     {"%pre", "%pre-install", "%post", "%packages", "%addon", "%anaconda", "%certificate"}
 )
 UBUNTU_AUTOINSTALL = ASSETS / "autoinstall/ubuntu-26.04.1.json"
+KEYED_KICKSTART = frozenset({"rocky", "rhel"})
 # ADR 0034: operator installer configuration, refused where YAML 1.1 or str.splitlines would not
 # read it literally. Only TAB and LF remain of the C0 and C1 controls.
 OPERATOR_FIELDS = {"ubuntu": "operator_user_data"} | dict.fromkeys(
@@ -2182,7 +2183,7 @@ def _configuration_manifest(args: argparse.Namespace) -> tuple[Manifest, bytes, 
     # Ubuntu cannot share an ISO with another distribution (ADR 0020).
     distributions = {profile.distribution for _, profile in loaded[0].profiles}
     if loaded[0].login_user is not None and not (
-        distributions <= {"rocky", "rhel"} or distributions == {"ubuntu"}
+        distributions <= KEYED_KICKSTART or distributions == {"ubuntu"}
     ):
         raise ValidationError(
             "login_user and ssh_authorized_keys: every profile must be rocky or rhel, or every "
@@ -4807,6 +4808,86 @@ DESCRIBE_PREREQUISITES = (
 )
 
 
+SOURCE_TRUST = {
+    "fedora": "Signed CHECKSUM (Fedora release key)",
+    "opensuse": "Signed CHECKSUMS (openSUSE key, expired 2026-06-19)",
+    "rhel": "Unsigned mirror SHA256SUM (requires --digest-source mirror-sha256sum)",
+    "rocky": "Signed CHECKSUM (Rocky 2022 release key)",
+    "ubuntu": "Signed SHA256SUMS (Ubuntu CD image key)",
+}
+
+
+@dataclass(frozen=True)
+class InstallerChoice:
+    distro: str
+    releases: tuple[str, ...]
+    mode: str
+    answer: str | None
+    prepare: str
+    trust: str
+
+
+def _installer_modes(distro: str) -> Iterator[str]:
+    yield "fixture" if distro == "fedora" else "interactive"
+    if distro in KEYED_KICKSTART or distro == "ubuntu":
+        yield "keyed"
+    if distro in OPERATOR_FIELDS:
+        yield "operator"
+
+
+def installer_choices(
+    distro: str | None, release: str | None, mode: str | None
+) -> list[InstallerChoice]:
+    choices = []
+    for name, releases in PROFILE_RELEASES.items():
+        if distro is not None and distro != name:
+            continue
+        if release is not None and release not in releases:
+            continue
+        answer = "#cloud-config with autoinstall JSON" if name == "ubuntu" else "Kickstart"
+        for candidate in _installer_modes(name):
+            if mode is None or mode == candidate:
+                choices.append(
+                    InstallerChoice(
+                        name,
+                        releases if release is None else (release,),
+                        candidate,
+                        None if candidate == "interactive" else answer,
+                        f"prepare-{name}-source",
+                        SOURCE_TRUST[name],
+                    )
+                )
+    if not choices:
+        raise ValidationError("no matching installer choice, run catalog without filters")
+    return choices
+
+
+def catalog(args: argparse.Namespace) -> bytes:
+    choices = installer_choices(args.distro, args.release, args.mode)
+    requirements = [
+        detail
+        for row in DESCRIBE_PREREQUISITES
+        if "build" in row.commands or "prepare-initramfs" in row.commands
+        for detail in row.details
+    ]
+    if args.format == "json":
+        return _canonical_bytes(
+            {
+                "version": "iso-chain-catalog-v1",
+                "choices": [asdict(choice) for choice in choices],
+                "build_prerequisites": requirements,
+            }
+        )
+    lines = []
+    for choice in choices:
+        lines.append(
+            f"{choice.distro} {', '.join(choice.releases)} — {choice.mode} "
+            f"({choice.answer or 'no answer file'})\n  {choice.prepare} — {choice.trust}"
+        )
+    lines.extend(["", "Build prerequisites", *requirements])
+    return ("\n".join(lines) + "\n").encode()
+
+
 def describe() -> str:
     """Return the static task and prerequisite description; reads no host state."""
     document = {
@@ -5616,6 +5697,25 @@ def parser(*, json_errors: bool = False) -> argparse.ArgumentParser:
             ("disk-hash-after", "SHA-256 text file captured after the installed boot"),
         ):
             command.add_argument(f"--{name}", required=True, type=Path, help=meaning)
+    listing = commands.add_parser(
+        "catalog",
+        help="List installer releases and modes offline",
+        description=(
+            "List matching releases, modes, answers, source preparation commands, trust\n"
+            "and build prerequisites offline. Filters must match together or the command exits 2."
+        ),
+        epilog="Example:\n  python scripts/iso_chain.py catalog --distro rhel --mode operator --format json",
+        allow_abbrev=False,
+    )
+    listing.add_argument("--distro", help="Distribution name in lower case")
+    listing.add_argument("--release", help="Exact release string, such as 9.8")
+    listing.add_argument("--mode", help="fixture, interactive, keyed or operator")
+    listing.add_argument(
+        "--format",
+        choices=("text", "json"),
+        default="text",
+        help="Human text (default) or iso-chain-catalog-v1 JSON",
+    )
     commands.add_parser(
         "describe",
         help="Print the task chooser and prerequisite map as JSON",
@@ -5740,12 +5840,16 @@ def main() -> int:
     arguments = sys.argv[1:]
     before_terminator = arguments[: arguments.index("--")] if "--" in arguments else arguments
     json_mode = bool(arguments and arguments[0] in JSON_COMMANDS and "--json" in before_terminator)
+    catalog_mode = arguments[:1] == ["catalog"]
     try:
-        args = parser(json_errors=json_mode).parse_args()
+        args = parser(json_errors=json_mode or catalog_mode).parse_args()
         if getattr(args, "json", False) and not json_mode:
             parser().error("--json must be spelled in full before --")
     except ReportUsageError:
-        _json_report(arguments[0], "usage")
+        if catalog_mode:
+            _print_error("error: invalid catalog arguments, see catalog --help")
+        else:
+            _json_report(arguments[0], "usage")
         return 2
     try:
         if args.command == "validate-config":
@@ -5800,6 +5904,8 @@ def main() -> int:
             _print_checks(args)
         elif args.command == "serve-source":
             serve_source(args)
+        elif args.command == "catalog":
+            sys.stdout.buffer.write(catalog(args))
         elif args.command == "describe":
             sys.stdout.write(describe())
         elif args.command == "validate-external-source":

@@ -10936,6 +10936,22 @@ class InstalledCommandTests(unittest.TestCase):
             timeout=30,
         )
 
+    def test_catalog_matches_checkout(self):
+        for args in ((), ("--format", "json"), ("--mode", "keyed", "--release", "9.8")):
+            with self.subTest(args=args):
+                installed = self.installed("iso-chain", "catalog", *args)
+                checkout = subprocess.run(
+                    [sys.executable, REPOSITORY / "scripts/iso_chain.py", "catalog", *args],
+                    capture_output=True,
+                    check=True,
+                    text=True,
+                    timeout=10,
+                    cwd=self.root,
+                )
+                self.assertEqual(installed.returncode, 0, installed.stderr)
+                self.assertEqual(installed.stdout, checkout.stdout)
+                self.assertEqual(installed.stderr, "")
+
     def test_version(self):
         version = tomllib.loads((REPOSITORY / "pyproject.toml").read_text())["project"]["version"]
         metadata = self.root / "iso_chain_loader.egg-info"
@@ -11078,11 +11094,11 @@ class AgentSkillTests(unittest.TestCase):
 
 README_LINK = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 
-AUDITED_DESCRIBE = """
+AUDITED_DISCOVERY = """
 import os
 import sys
 from scripts import iso_chain
-# A first parse completes argparse's lazy imports, whose bytecode reads are not describe's.
+# A first parse completes argparse's lazy imports, so the audit covers command execution.
 iso_chain.parser().parse_args(["describe"])
 events = []
 sys.addaudithook(lambda event, _arguments: events.append(event))
@@ -11103,7 +11119,7 @@ for name in ("stat", "lstat", "access"):
     setattr(os, name, recorded(name, getattr(os, name)))
 
 
-sys.argv = ["iso_chain.py", "describe"]
+sys.argv[0] = "iso_chain.py"
 status = iso_chain.main()
 sys.stdout.flush()
 print(sorted(set(events)), file=sys.stderr)
@@ -11143,6 +11159,76 @@ class DescribeTests(unittest.TestCase):
             capture_output=True,
             timeout=10,
         )
+
+    def test_catalog_matches_matrix_and_parser_offline(self):
+        result = self.cli("-c", AUDITED_DISCOVERY, "catalog", "--format", "json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"[]\n")
+        doc = json.loads(result.stdout)
+        self.assertEqual(result.stdout, iso_chain._canonical_bytes(doc))
+        self.assertEqual(set(doc), {"version", "choices", "build_prerequisites"})
+        self.assertEqual(doc["version"], "iso-chain-catalog-v1")
+        text = self.cli(str(REPOSITORY / "scripts/iso_chain.py"), "catalog")
+        self.assertEqual(text.returncode, 0, text.stderr)
+        output = text.stdout.decode()
+        self.assertEqual(len(doc["choices"]), 12)
+        self.assertIn("grub2-mkrescue", output)
+        self.assertIn("ppc64le", output)
+        for requirement in doc["build_prerequisites"]:
+            self.assertIn(requirement, output)
+        expected = {}
+        for name, details, _ in readme_rows("Support matrix"):
+            distro = name.split()[0].lower()
+            releases = [details[0]]
+            if distro == "rhel":
+                self.assertEqual(details[0], "9.0-9.8, 10.0-10.2")
+                releases = [f"9.{i}" for i in range(9)] + ["10.0", "10.1", "10.2"]
+            for mode in ("interactive", "fixture", "keyed", "operator"):
+                if mode in details[1].lower():
+                    expected[distro, mode] = (releases, details[4])
+        parser = iso_chain.parser()
+        commands = next(action for action in parser._actions if action.dest == "command")
+        for row in doc["choices"]:
+            distro, mode = row["distro"], row["mode"]
+            with self.subTest(distro=distro, mode=mode):
+                releases, trust = expected.pop((distro, mode))
+                self.assertEqual(row["releases"], releases)
+                self.assertIn(trust, row["trust"])
+                self.assertEqual(row["prepare"], f"prepare-{distro}-source")
+                self.assertIn(row["prepare"], commands.choices)
+                answer = (
+                    "#cloud-config with autoinstall JSON" if distro == "ubuntu" else "Kickstart"
+                )
+                self.assertEqual(row["answer"], None if mode == "interactive" else answer)
+                for value in (distro, mode, *releases, row["trust"], row["prepare"], row["answer"]):
+                    if value:
+                        self.assertIn(value, output)
+        self.assertEqual(expected, {})
+
+    def test_catalog_intersects_exact_filters(self):
+        args = (str(REPOSITORY / "scripts/iso_chain.py"), "catalog", "--format", "json")
+        result = self.cli(*args, "--mode", "keyed", "--release", "9.8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            [(r["distro"], r["mode"], r["releases"]) for r in json.loads(result.stdout)["choices"]],
+            [("rhel", "keyed", ["9.8"]), ("rocky", "keyed", ["9.8"])],
+        )
+        for filters in (
+            ("--distro", "fedora", "--mode", "interactive"),
+            ("--distro", "opensuse", "--mode", "operator"),
+            ("--distro", "rocky", "--release", "9.0"),
+            ("--release", "9.9"),
+            ("--mode", "PRIVATE"),
+            ("--format", "PRIVATE"),
+            ("--PRIVATE",),
+            ("--distro", ""),
+        ):
+            with self.subTest(filters=filters):
+                result = self.cli(*args, *filters)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, b"")
+                self.assertIn(b"catalog", result.stderr)
+                self.assertNotIn(b"PRIVATE", result.stderr)
 
     def test_rows_match_the_readme_tables(self):
         for heading, rows in (
@@ -11192,7 +11278,9 @@ class DescribeTests(unittest.TestCase):
 
     def test_touches_no_file_process_or_socket(self):
         # A real PATH lets an executable lookup such as shutil.which reach the recorded stat.
-        result = self.cli("-c", AUDITED_DESCRIBE, path=os.environ.get("PATH", os.defpath))
+        result = self.cli(
+            "-c", AUDITED_DISCOVERY, "describe", path=os.environ.get("PATH", os.defpath)
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, b"[]\n")
         self.assertTrue(result.stdout.startswith(b'{"prerequisites":'))
