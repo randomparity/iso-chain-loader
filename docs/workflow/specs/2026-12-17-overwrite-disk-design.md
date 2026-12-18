@@ -38,7 +38,8 @@ refuses the install, and the operator must zero the disk by hand.
   `sectors=$(cat` through the loop's `done` in a tool-owned guard script, raising `AssertionError`
   if either is absent (templates are tool-owned). `_kickstart`, `_operator_kickstart`,
   `_ubuntu_user_data` and `_operator_user_data` apply it when `manifest.overwrite_disk` is set.
-  `_operator_kickstart` and `_operator_user_data` gain a keyword `overwrite_disk: bool = False`.
+  `_operator_kickstart` and `_operator_user_data` gain a keyword `overwrite_disk: bool = False`;
+  every caller, including `validate-config`'s composition, passes the manifest's value.
 - **Menu.** `_grub_config` uses an empty menu string when the opt-in is set.
 - **Launcher.** `parse_arguments` sets `overwrite_disk=1` on the exact token, refusing a repeat;
   `check_disk` returns after the count when it is set. Other values fall to the existing
@@ -81,4 +82,6 @@ refuses the install, and the operator must zero the disk by hand.
   `docs/experiments/2026-12-17-overwrite-disk.md`. Arms on Rocky derived media: plain media boot a
   finished stale disk and refuse a disk with nonzero edges; opted-in media install over each, the
   new system boots with the ISO detached, and a boot with the ISO attached starts the installer.
-  RHEL, Ubuntu and operator guards are proven by unit test only.
+  RHEL, Ubuntu and operator guards are proven by unit test only. The arms run in a private
+  harness built on `qemu_command`, since `install-rocky` refuses the opt-in and creates a fresh
+  disk; they are console observations, not canonical `verify-*` evidence.

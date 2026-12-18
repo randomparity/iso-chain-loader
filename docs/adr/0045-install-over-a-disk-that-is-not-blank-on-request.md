@@ -29,7 +29,8 @@ disk it has just installed from a recycled disk it installed earlier: both hold 
 - **Installer guards.** `build` renders each tool-owned guard without its zero check: derived
   Rocky and RHEL Kickstart, the guard composed into operator Kickstart (ADR 0034, with ADR 0044's
   watcher kept), and the first `early-commands` entry of derived and operator Ubuntu user data.
-  The disk count and the guard's output stay. The installer then repartitions the one disk.
+  The disk count and the guard's output stay, and each installer partitions the counted disk as
+  it does today; QEMU proves this for Rocky only, RHEL and Ubuntu by unit test.
 - **Menu.** With the opt-in the GRUB configuration has no installed-disk search or entry, so its
   default is the manifest's selected profile whatever the disk holds. Every boot from the ISO
   starts the installer, including over a finished install made by the same ISO. Unattended

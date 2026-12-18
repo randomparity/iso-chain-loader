@@ -8,7 +8,7 @@ Spec: [design](../specs/2026-12-17-overwrite-disk-design.md).
 ADR: [0045](../../adr/0045-install-over-a-disk-that-is-not-blank-on-request.md).
 
 Expected implementation size: 220–300 changed lines (M) — one field and helper in
-`scripts/iso_chain.py`, eight launcher lines, tests in two files, rule text in seven documents and
+`scripts/iso_chain.py`, eight launcher lines, tests in two files, rule text in eleven documents and
 one experiment record
 
 ## Global Constraints
@@ -37,7 +37,8 @@ Verification:
   unknown field. Green: `.venv/bin/python -m unittest tests.test_iso_chain.ManifestV4Tests
   tests.test_iso_chain.TargetRequestTests`.
 - Contract: kernel argument after the failure token, within 2,048 bytes. Mode: focused-test.
-  `ManifestV4Tests.test_overwrite_disk_argument_is_added_only_when_set`. Same green command.
+  `ManifestV4Tests.test_overwrite_disk_argument_is_added_only_when_set_and_bounded`, mirroring the
+  `failure_poweroff` test's fit and one-byte-over sources. Same green command.
 - Contract: guards. Mode: focused-test. In `RockyKickstartTests`, `RhelKickstartTests`,
   `OperatorKickstartTests` and `UbuntuUserDataTests`, one test each: the opted-in text equals the
   plain text minus the zero check; it runs in `/bin/sh` against a fake `/sys/block` and nonzero
@@ -53,8 +54,8 @@ Steps: add `"overwrite_disk"` to `OPTIONAL_ROOT_FIELDS`, `_manifest_error` safe 
 `composed.update` tuple, `_manifest_data`; rename `_failure_poweroff` to `_true_flag`; add the
 argument in `_kernel_arguments`; apply `_without_zero_check` in `_kickstart`, `_operator_kickstart`,
 `_ubuntu_user_data`, `_operator_user_data` and pass the flag from `_profile_kickstart` and
-`_profile_user_data`; empty menu in `_grub_config`. Write tests first, watch red, implement, green,
-commit.
+`_profile_user_data` and from `validate-config`'s operator composition; empty menu in
+`_grub_config`. Write tests first, watch red, implement, green, commit.
 
 ## Task 2: Launcher
 
@@ -78,7 +79,8 @@ Verification: Contract: refusal before `qemu-img`. Mode: focused-test.
 ## Task 4: Documentation and proof
 
 Files: ADR 0018/0021/0025 Status pointers; `docs/guides/verification.md`,
-`docs/guides/target-bound-media.md`, `AGENTS.md`, `.agents/skills/iso-chain/SKILL.md`,
+`docs/guides/target-bound-media.md`, the "boots only a marked disk" sentences of
+`docs/guides/rocky.md`, `rhel.md`, `ubuntu.md` and `fedora.md`, `AGENTS.md`, `.agents/skills/iso-chain/SKILL.md`,
 `CHANGELOG.md`; new `docs/experiments/2026-12-17-overwrite-disk.md`.
 
 Verification: Contract: rule text. Mode: task-test-not-applicable: prose with no executable
