@@ -35,8 +35,9 @@ Read `example/README.txt` and edit `lpar`, `network` and `source` in `config.jso
 Replace the login user and SSH keys in keyed mode. Leave `profiles` and `selected_profile`
 unchanged. In operator mode edit the standalone `operator.ks` or Ubuntu `user-data`.
 Use the same CLI version for export and assembly. Supply the matching `profile.json` from
-[source preparation](docs/guides/sources.md). For the Rocky example above, with the
-prepared directory named `prepared`, run:
+your distribution guide. For the Rocky example above, [verify the release and prepare the
+profile](docs/guides/rocky.md#verify-the-release). With the prepared directory named
+`prepared`, run
 
 ```sh
 iso-chain assemble --distro rocky --release 9.8 --mode operator \
