@@ -20,6 +20,8 @@ The first version.
 | Install `result.json` | `version` 1 | Written by the `install-*` commands and read by their verifiers. |
 | Evidence record | `version` 1 | Read by the `verify-*-evidence` commands. |
 
+- With `failure_poweroff`, manifest validation rejects operator Kickstart with a missing `%end`,
+  unknown top-level section or unbalanced command quote on Fedora, Rocky and RHEL.
 - GRUB prints `ISO_CHAIN: GRUB searching <path>` before each installed-disk search, with the
   full candidate `grubenv` path.
 - Add the installable `iso-chain-loader` distribution with the `iso-chain` command. It carries the

@@ -362,9 +362,12 @@ starts `%onerror`, `%traceback`, `%include` or `%ksappend`, or starts `%` and ca
 read as pykickstart reads a line (quoted or commented spellings count, and so does a match inside a
 script body, including a `%` line there with an unbalanced quote), naming the field and never the
 file ([ADR 0041](../adr/0041-refuse-traceback-and-unreadable-section-lines-under-poweroff.md)).
-`# %onerror`, `%onerrors`, `%onerror-x`, `%OnError`, `echo %onerror` and the same near misses for
-`%traceback` are not matches. Without the
-setting nothing changes.
+They also require balanced quotes on top-level commands and a literal `%end` word before
+another section or the end of the file. Use `%pre`, `%pre-install`, `%post`, `%packages`,
+`%addon`, `%anaconda` or `%certificate`. A misspelling like `%onerrors` is an unknown section
+at top level. Script quotes may span lines. Check options, script behavior and support in the
+target installer separately ([ADR 0048](../adr/0048-validate-operator-kickstart-before-installation.md)).
+Without the setting nothing changes.
 
 | Failure | Marker and power-off | Observed on |
 | --- | --- | --- |
@@ -376,7 +379,7 @@ setting nothing changes.
 | Operator `%pre --erroronfail` or `%post --erroronfail` fails | Yes, watcher (Fedora `%post`: watcher or `%onerror`) | Rocky 9.8 and Fedora 44, QEMU |
 | Operator script without `--erroronfail` fails | No: Anaconda continues | Rocky 9.8 and Fedora 44, QEMU |
 | Command error in operator Kickstart, such as an unknown command | Yes, watcher | Rocky 9.8, QEMU (unknown command) |
-| Unreadable operator Kickstart: missing `%end`, unknown section, unbalanced quote | No: Anaconda stops before any `%pre` runs | Rocky 9.8, QEMU; unknown section not run |
+| Missing `%end`, unknown top-level section or unbalanced command quote | Refused before build, no guest marker | Offline tests. Earlier Rocky 9.8 QEMU runs stopped before `%pre` for the missing terminator and quote. Unknown section not run in QEMU. |
 | Fedora 44 fixed fixtures (`fedora-44-power9.ks`, `fedora-44-powervm.ks`) | No: unchanged, no hook | Not run |
 | RHEL operator media | Same text as Rocky; Anaconda behavior unproven | Not run (#97) |
 | A hang without an error, a failure after the installed system boots | No | Not run |
