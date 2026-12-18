@@ -11525,6 +11525,21 @@ class AssemblyTests(unittest.TestCase):
         self.assertNotIn("private", err.getvalue())
         return code, err.getvalue()
 
+    def test_wizard_stops_on_failed_stderr_without_prompting_on_stdout(self):
+        with (
+            mock.patch.object(sys, "argv", ["iso-chain", "wizard"]),
+            mock.patch.object(sys, "stdin") as stream,
+            mock.patch.object(sys, "stderr") as err,
+            mock.patch("subprocess.run") as run,
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            err.write.side_effect = OSError
+            stream.readline.return_value = ""
+            self.assertEqual(iso_chain.main(), 1)
+            self.assertEqual(out.getvalue(), "")
+            stream.readline.assert_not_called()
+            run.assert_not_called()
+
     def test_wizard_cancel_decline_and_prerequisites(self):
         inputs = ("rocky", "9.8", "interactive", self.settings, self.profile, self.output)
         with mock.patch("sys.stdin") as stream, mock.patch("subprocess.run") as run:

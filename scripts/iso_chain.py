@@ -5009,7 +5009,9 @@ def assemble(
 
 
 def _prompt(label: str, *, optional: bool = False) -> str:
-    print(label, end=" ", file=sys.stderr, flush=True)
+    _print_error(label)
+    if sys.stderr is None:
+        raise OSError("cannot display wizard prompt")
     line = sys.stdin.readline(4098)
     if len(line) > 4097 or "\0" in line:
         raise ValidationError("enter at most 4096 characters without NUL")
@@ -5065,7 +5067,7 @@ def _offer_build(output: Path, canonical: bytes) -> int:
 
 
 def wizard() -> int:
-    if sys.stdin is None or sys.stderr is None:
+    if sys.stdin is None:
         return 130
     try:
         for choice in installer_choices(None, None, None):
