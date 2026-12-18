@@ -13,7 +13,9 @@ bind every task.
 
 ## Before running anything
 
-- Run commands from the repository root. On a development host, use `.venv/bin/python
+- Start at the repository root. When a guide moves to a private working directory,
+  follow its absolute checkout invocation and keep outputs there.
+  At the repository root, use `.venv/bin/python
   scripts/iso_chain.py <command>` after `just setup`; `<command> --help` lists every input
   without side effects. A direct `prepare-initramfs` on a ppc64le Linux host runs as the
   [building media guide](../../../docs/guides/building-media.md#building-the-launcher-initramfs-on-macos)
