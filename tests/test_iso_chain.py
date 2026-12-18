@@ -534,6 +534,17 @@ class TargetRequestTests(unittest.TestCase):
         manifest, _, _ = self.compose(target_request())
         self.assertEqual(manifest.source, ftp_source(location="192.0.2.2"))
 
+    def test_reserved_accounts(self):
+        login = {"login_user": "www-data", "ssh_authorized_keys": [KEY]}
+        with self.assertRaisesRegex(iso_chain.ValidationError, "login_user: must not"):
+            self.compose(target_request(**login))
+        with self.assertRaisesRegex(iso_chain.ValidationError, "login_user: must not"):
+            self.compose_v2(self.v2(**login))
+        with self.assertRaisesRegex(iso_chain.ValidationError, "login_user: must not"):
+            self.compose_v2(self.v2(), {"format": "iso-chain-block-v1", **login})
+        manifest, _, _ = self.compose_v2(self.v2(login_user="www-data2"))
+        self.assertEqual(manifest.login_user, "www-data2")
+
     def test_refuses_root_as_the_login_user(self):
         canary = "ssh-ed25519 AAAA private-canary"
         for profile in ("rocky-9.8", "ubuntu-26.04.1"):
@@ -2673,6 +2684,28 @@ class BuildTests(unittest.TestCase):
             run.assert_not_called()
             self.assertNotIn(opaque, str(caught.exception))
             self.assertNotIn("sys-r1-", str(caught.exception))
+
+    def test_reserved_accounts(self):
+        names = (
+            "bin daemon games lp mail nobody sync adm ftp halt operator shutdown "
+            "_apt backup irc list man news proxy sys uucp www-data"
+        )
+        for factory in (rocky_manifest_data, rhel_manifest_data, ubuntu_manifest_data):
+            for name in names.split():
+                data = factory(login_user=name, ssh_authorized_keys=[KEY], login_admin=True)
+                self.config.write_text(json.dumps(data))
+                with (
+                    self.subTest(profile=factory.__name__, name=name),
+                    mock.patch("scripts.iso_chain.subprocess.run") as run,
+                    mock.patch("scripts.iso_chain.subprocess.Popen") as popen,
+                    self.assertRaisesRegex(
+                        iso_chain.ValidationError,
+                        "^manifest login_user: must not be a system account$",
+                    ),
+                ):
+                    iso_chain.build_iso(self.args())
+                run.assert_not_called()
+                popen.assert_not_called()
 
     def test_refuses_root_as_the_login_user_before_any_external_command(self):
         canary = "ssh-ed25519 AAAA private-canary"

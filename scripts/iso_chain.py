@@ -95,6 +95,33 @@ MAX_RESULT_BYTES = 64 * 1024
 OPERATION_BINDING = re.compile(r"^[0-9a-f]{32}$")
 # hmcpctl's built-mode bounds (hmc-mcp src/hmcpctl/operations/lpar/plan.py, ADR 0017).
 LOGIN_USER = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
+# ADR 0049. The root account keeps its separate diagnostic.
+SYSTEM_ACCOUNTS = frozenset(
+    {
+        "_apt",
+        "adm",
+        "backup",
+        "bin",
+        "daemon",
+        "ftp",
+        "games",
+        "halt",
+        "irc",
+        "list",
+        "lp",
+        "mail",
+        "man",
+        "news",
+        "nobody",
+        "operator",
+        "proxy",
+        "shutdown",
+        "sync",
+        "sys",
+        "uucp",
+        "www-data",
+    }
+)
 MAX_KEYS = 16
 MAX_KEY_LENGTH = 8192
 OPTIONAL_ROOT_FIELDS = frozenset(
@@ -1125,6 +1152,8 @@ def _login(root: dict[str, object]) -> tuple[tuple[str, ...], str | None]:
     # (ADR 0020); the Kickstart path has no defined root user line (ADRs 0019, 0031).
     if user == "root":
         _manifest_error("login_user", "must not be root")
+    if user in SYSTEM_ACCOUNTS:
+        _manifest_error("login_user", "must not be a system account")
     return tuple(keys), user
 
 
