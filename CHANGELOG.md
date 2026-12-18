@@ -21,6 +21,8 @@ The first version.
 | Install `result.json` | `version` 1 | Written by the `install-*` commands and read by their verifiers. |
 | Evidence record | `version` 1 | Read by the `verify-*-evidence` commands. |
 
+- Add `export-template` to write a private example and any standalone operator answer
+  for one catalog choice from a checkout or wheel.
 - Add [catalog](README.md#support-matrix) for offline selection by distro, release and mode.
 - Manifests, target requests and shared blocks reject
   [base system account names](docs/adr/0049-reserve-base-account-names.md) as `login_user`

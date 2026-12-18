@@ -22,6 +22,22 @@ list of strings and a `choices` list. Each choice gives `distro`, matching `rele
 `mode` (fixture, interactive, keyed or operator), `answer` format (null for interactive),
 `prepare` command and `trust` guidance. The catalog checks neither signatures nor installed tools.
 
+To export one editable example, supply all three filters and a fresh directory in private
+storage. In a checkout replace `iso-chain` with `.venv/bin/python scripts/iso_chain.py`.
+
+```sh
+umask 077
+iso-chain export-template --distro rocky --release 9.8 --mode operator --output example
+iso-chain validate-config --config example/config.json
+```
+
+Read `example/README.txt` before editing. Replace the synthetic system, network, source,
+profile pins and any login values. Operator mode also writes `operator.ks` or Ubuntu
+`user-data`. Editing that file leaves `config.json` unchanged. For a manual build, follow
+[the profile instructions](docs/guides/building-media.md) and embed your edited answer.
+Fedora operator mode exports the starter. Fixture mode keeps the Kickstart pin.
+Validation checks structure and rendering only.
+
 Source schemes follow the shared [source URL rules](docs/guides/sources.md#source-url-rules).
 Whether each installer decodes an FTP escape and resolves its path against the login directory
 stays unproven until #70. Memory floors are the `--minimum-memory-mib` values the guides use. Proof
@@ -114,8 +130,9 @@ python3 -m venv "$HOME/iso-chain"
 `iso-chain`. `container-build` and `container-prepare-initramfs` mount a checkout in the container,
 so an installed copy refuses them. Guide commands that start the script inside a container image
 also need a checkout; on a host that has `xorriso`, run the installed command directly instead. The
-guides, examples and container definitions are not in the wheel. The Fedora Kickstart files that the
-guides name below `assets/` are; this prints the installed directory:
+guides, preset examples and container definitions still require a checkout.
+The wheel includes the twelve single-profile examples for `export-template`. The Fedora
+Kickstart files under `assets/` ship too. This command prints the installed asset directory.
 
 ```sh
 "$HOME/iso-chain/bin/python" -c 'from iso_chain_loader import iso_chain; print(iso_chain.ASSETS)'

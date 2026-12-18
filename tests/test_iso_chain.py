@@ -10905,6 +10905,10 @@ class InstalledCommandTests(unittest.TestCase):
             for name in ("pyproject.toml", "scripts/iso_chain.py"):
                 shutil.copy2(REPOSITORY / name, source / name)
             shutil.copytree(REPOSITORY / "assets", source / "assets")
+            shutil.copytree(REPOSITORY / "examples", source / "examples")
+            cls.examples = [
+                json.loads(p.read_bytes()) for p in (source / "examples").glob("*.json")
+            ]
             wheels = source / "wheels"
             wheels.mkdir()
             cls.run_checked([sys.executable, "-c", BUILD_WHEEL, str(wheels)], cwd=source)
@@ -10935,6 +10939,119 @@ class InstalledCommandTests(unittest.TestCase):
             text=True,
             timeout=30,
         )
+
+    def test_exports_indexed_examples_and_raw_answers_like_checkout(self):
+        for choice in iso_chain.installer_choices(None, None, None):
+            distro, mode = choice.distro, choice.mode
+            with self.subTest(distro=distro, mode=mode):
+                release = "9.8" if distro == "rhel" else choice.releases[0]
+                args = (
+                    "export-template",
+                    "--distro",
+                    distro,
+                    "--release",
+                    release,
+                    "--mode",
+                    mode,
+                    "--output",
+                )
+                exported = self.root / f"{distro}-{mode}"
+                result = self.installed("iso-chain", *args, str(exported))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                checkout = self.root / f"checkout-{distro}-{mode}"
+                self.run_checked(
+                    [sys.executable, REPOSITORY / "scripts/iso_chain.py", *args, checkout]
+                )
+                self.assertEqual(asset_tree(exported), asset_tree(checkout))
+                config = exported / "config.json"
+                validated = self.installed("iso-chain", "validate-config", "--config", str(config))
+                self.assertEqual(validated.returncode, 0, validated.stderr)
+                manifest = json.loads(config.read_bytes())
+                self.assertIn(manifest, self.examples)
+                self.assertEqual(list(manifest["profiles"]), [distro])
+                profile = manifest["profiles"][distro]
+                self.assertEqual("login_user" in manifest, mode == "keyed")
+                self.assertEqual("kickstart" in profile, mode == "fixture")
+                answer = profile.get("operator_kickstart", profile.get("operator_user_data"))
+                self.assertEqual(answer is not None, mode == "operator")
+                names = {"config.json", "README.txt"}
+                if mode == "operator":
+                    filename = "user-data" if distro == "ubuntu" else "operator.ks"
+                    self.assertEqual((exported / filename).read_bytes(), answer.encode())
+                    names.add(filename)
+                self.assertEqual({p.name for p in exported.iterdir()}, names)
+                self.assertIn("replace", (exported / "README.txt").read_text().lower())
+
+    def test_export_is_private_and_release_specific(self):
+        output = self.root / "private"
+        previous = os.umask(0)
+        try:
+            result = self.installed(
+                "iso-chain",
+                "export-template",
+                "--distro",
+                "rhel",
+                "--release",
+                "10.2",
+                "--mode",
+                "operator",
+                "--output",
+                output,
+            )
+        finally:
+            os.umask(previous)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(output.stat().st_mode & 0o777, 0o700)
+        for path in output.iterdir():
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        profile = json.loads((output / "config.json").read_bytes())["profiles"]["rhel"]
+        self.assertEqual(profile["release"], "10.2")
+        for name in ("kernel", "initramfs", "repository"):
+            self.assertIn("/10.2/", profile[name]["path"])
+
+    def test_export_rejects_bad_selection_and_existing_outputs_privately(self):
+        output = self.root / "private-path"
+        args = ("export-template", "--distro", "rocky", "--release", "9.8", "--output", output)
+        for tail in (("--mode", "private-mode"), ("--private-arg",), ("--mode", "fixture")):
+            result = self.installed("iso-chain", *args, *tail)
+            self.assertEqual(result.returncode, 2)
+            self.assertNotIn("private", result.stderr)
+            self.assertEqual(list(self.root.iterdir()), [])
+        output.symlink_to(self.root / "missing")
+        result = self.installed("iso-chain", *args, "--mode", "interactive")
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn("private", result.stderr)
+        self.assertTrue(output.is_symlink())
+        self.assertEqual(list(self.root.iterdir()), [output])
+
+    def test_export_loses_publication_race_without_replacing_the_winner(self):
+        output = self.root / "winner"
+        args = iso_chain.parser().parse_args(
+            [
+                "export-template",
+                "--distro",
+                "rocky",
+                "--release",
+                "9.8",
+                "--mode",
+                "interactive",
+                "--output",
+                str(output),
+            ]
+        )
+        publish = iso_chain._publish_directory
+
+        def compete(staged, destination):
+            output.mkdir()
+            publish(staged, destination)
+
+        with (
+            mock.patch.object(iso_chain, "_publish_directory", compete),
+            self.assertRaises(iso_chain.ValidationError),
+        ):
+            iso_chain.export_template(args)
+        self.assertEqual(list(self.root.iterdir()), [output])
+        self.assertEqual(list(output.iterdir()), [])
 
     def test_catalog_matches_checkout(self):
         for args in ((), ("--format", "json"), ("--mode", "keyed", "--release", "9.8")):

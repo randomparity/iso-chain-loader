@@ -18,14 +18,18 @@ iso-chain = "iso_chain_loader.iso_chain:main"
 
 [tool.setuptools]
 include-package-data = false
-packages = ["iso_chain_loader", "iso_chain_loader.assets"]
+packages = ["iso_chain_loader", "iso_chain_loader.assets", "iso_chain_loader.examples"]
 
 [tool.setuptools.package-dir]
 iso_chain_loader = "scripts"
 "iso_chain_loader.assets" = "assets"
+"iso_chain_loader.examples" = "examples"
 
 [tool.setuptools.package-data]
 "iso_chain_loader.assets" = ["**/*"]
+"iso_chain_loader.examples" = [
+    "fedora.json", "*-interactive.json", "*-operator.json", "*-unattended.json",
+]
 
 [tool.ruff]
 line-length = 100
