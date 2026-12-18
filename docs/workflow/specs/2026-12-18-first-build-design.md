@@ -36,3 +36,7 @@ build is authorized and what remains unproven. Agents can select commands withou
 - task-test-not-applicable — remote verification and builds need trusted payloads outside this
   documentation change. Check their arguments against help and linked recipes. Check navigation
   with just check-markdown. Run just check for the changed tests.
+
+Run both focused checks with
+`.venv/bin/python -m unittest -v tests.test_iso_chain.AgentSkillTests`.
+Expect a missing guide and missing agent routes before implementation, then a pass.
