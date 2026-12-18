@@ -11,7 +11,7 @@ Installed users need the synthetic examples and editable operator answers from #
 ## Decision
 
 Amend [ADR 0043](0043-package-the-cli-as-an-installable-wheel.md) for the twelve indexed
-single-profile examples only. Presets remain checkout-only.
+single-profile examples only. Preset examples remain checkout-only.
 
 Package the single-profile [examples](../../examples/README.md) directly with setuptools.
 Use the [catalog](0050-list-installer-choices-offline.md) to select one and extract the

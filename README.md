@@ -130,7 +130,7 @@ python3 -m venv "$HOME/iso-chain"
 `iso-chain`. `container-build` and `container-prepare-initramfs` mount a checkout in the container,
 so an installed copy refuses them. Guide commands that start the script inside a container image
 also need a checkout; on a host that has `xorriso`, run the installed command directly instead. The
-guides, presets and container definitions still require a checkout.
+guides, preset examples and container definitions still require a checkout.
 The wheel includes the twelve single-profile examples for `export-template`. The Fedora
 Kickstart files under `assets/` ship too. This command prints the installed asset directory.
 
