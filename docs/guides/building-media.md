@@ -99,7 +99,12 @@ reachability, build, boot or installation.
 Work in a private directory with `umask 077`. Save your adapted single-profile operator
 example as `operator.json` alongside the matching prepared `profile.json`. Review the
 embedded answer and replace all placeholders. For RHEL match the release to the prepared
-tree and review the Kickstart for that release.
+tree and review the Kickstart for that release. Leave the prepared file unchanged.
+
+Before assembly, [validate the edited example](#validate-configuration-offline) with
+`validate-config --config operator.json`. Stop on any error. This catches duplicate
+answer keys while they are still visible. Python's default JSON decoder would silently
+keep only the last value.
 
 Save this as `assemble.py`. Run `python assemble.py` to keep the embedded text, or
 `python assemble.py install.ks` (Ubuntu uses `python assemble.py user-data`) to substitute
