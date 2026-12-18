@@ -20,6 +20,8 @@ The first version.
 | Install `result.json` | `version` 1 | Written by the `install-*` commands and read by their verifiers. |
 | Evidence record | `version` 1 | Read by the `verify-*-evidence` commands. |
 
+- GRUB prints `ISO_CHAIN: GRUB searching <path>` before each installed-disk search, with the
+  full candidate `grubenv` path.
 - Add the installable `iso-chain-loader` distribution with the `iso-chain` command. It carries the
   installer templates and launcher assets.
 - Add `--version` to print `iso-chain VERSION` and exit 0 from a checkout or installed wheel.
