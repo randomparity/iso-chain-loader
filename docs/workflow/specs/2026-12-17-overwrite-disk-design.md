@@ -44,7 +44,8 @@ refuses the install, and the operator must zero the disk by hand.
 - **Launcher.** `parse_arguments` sets `overwrite_disk=1` on the exact token, refusing a repeat;
   `check_disk` returns after the count when it is set. Other values fall to the existing
   `iso_chain.*) return 1` refusal.
-- **Harness.** `_install_unattended` refuses the opt-in first, naming ADR 0045.
+- **Harness.** `_install_unattended` refuses the opt-in first, naming ADR 0045. Fixed-fixture
+  `install-fedora` keeps working: `install_qemu_commands`' boot phase attaches no ISO.
 
 ### Failure model
 
@@ -55,7 +56,8 @@ refuses the install, and the operator must zero the disk by hand.
 3. Accepted: a reinstall on every ISO boot with the opt-in (operator decision); an operator file
    whose partitioning does not clear the disk (the operator owns that file); data the installer
    does not overwrite remains readable (not secure erasure, documented).
-4. Covered elsewhere: erasing a disk (#80); RHEL unattended proof (#97); native PowerVM (#6).
+4. Covered elsewhere: erasing a disk (#80); RHEL unattended proof (#97); native PowerVM (no
+   owner; not claimed).
 
 ### Threat model
 
