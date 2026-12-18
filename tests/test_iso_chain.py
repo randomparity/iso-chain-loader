@@ -11300,6 +11300,7 @@ class AgentSkillTests(unittest.TestCase):
 
         responses = re.findall(r"```text\n(rocky\n.*?)```", guide, re.DOTALL)
         for mode, inputs in zip(("interactive", "operator"), responses, strict=True):
+            self.assertEqual(len(inputs.splitlines()), 7 if mode == "operator" else 6)
             result = subprocess.run(
                 [sys.executable, REPOSITORY / "scripts/iso_chain.py", "wizard"],
                 cwd=root,
