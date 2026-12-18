@@ -31,12 +31,34 @@ iso-chain export-template --distro rocky --release 9.8 --mode operator --output 
 iso-chain validate-config --config example/config.json
 ```
 
-Read `example/README.txt` before editing. Replace the synthetic system, network, source,
-profile pins and any login values. Operator mode also writes `operator.ks` or Ubuntu
-`user-data`. Editing that file leaves `config.json` unchanged. For a manual build, follow
-[the profile instructions](docs/guides/building-media.md) and embed your edited answer.
-Fedora operator mode exports the starter. Fixture mode keeps the Kickstart pin.
-Validation checks structure and rendering only.
+Read `example/README.txt` and edit `lpar`, `network` and `source` in `config.json`.
+Replace the login user and SSH keys in keyed mode. Leave `profiles` and `selected_profile`
+unchanged. In operator mode edit the standalone `operator.ks` or Ubuntu `user-data`.
+Use the same CLI version for export and assembly. Supply the matching `profile.json` from
+[source preparation](docs/guides/sources.md). For the Rocky example above, with the
+prepared directory named `prepared`, run:
+
+```sh
+iso-chain assemble --distro rocky --release 9.8 --mode operator \
+  --settings example/config.json --profile prepared/profile.json \
+  --answer example/operator.ks --output manifest.json --json
+```
+
+Only operator mode takes and requires `--answer`. It replaces the embedded example and
+removes the prepared Fedora Kickstart pin. Fixture mode keeps that pin. For manual builds
+follow [the profile instructions](docs/guides/building-media.md). Use the existing target
+and preset workflows for operation binding or `install` settings.
+
+Keep inputs and outputs in trusted private directories. Supply regular files, up to 2 MiB
+per JSON input and 1 MiB for the UTF-8 answer. Assembly checks structure, rendering and
+command-line limits offline. It cannot verify pins or tell whether synthetic settings were
+replaced. It saves a new mode-0600 canonical v4 file (2 MiB maximum) without overwriting.
+Use that file with `build --config` after preparing the remaining inputs.
+
+Text is the default. With `--json`, `version` is `iso-chain-assemble-v1`. Success returns
+`outcome` of `passed`, null `error` and `next_step` of `build`. On failure, `outcome` is
+`failed`, `error` is `usage` or `validation` (exit 2) or `io` (exit 1), and `next_step`
+suggests a correction. Check for completed output before retrying after an interruption.
 
 Source schemes follow the shared [source URL rules](docs/guides/sources.md#source-url-rules).
 Whether each installer decodes an FTP escape and resolves its path against the login directory

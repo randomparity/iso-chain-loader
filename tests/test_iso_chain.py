@@ -10982,6 +10982,32 @@ class InstalledCommandTests(unittest.TestCase):
                 self.assertEqual({p.name for p in exported.iterdir()}, names)
                 self.assertIn("replace", (exported / "README.txt").read_text().lower())
 
+    def test_assemble_from_installed_export(self):
+        args = ("--distro", "rocky", "--release", "9.8", "--mode", "operator")
+        export = self.installed("iso-chain", "export-template", *args, "--output", "example")
+        self.assertEqual(export.returncode, 0, export.stderr)
+        instructions = (self.root / "example/README.txt").read_text()
+        self.assertIn("assemble", instructions)
+        self.assertIn("--answer", instructions)
+        (self.root / "profile.json").write_text(json.dumps(rocky_profile()))
+        result = self.installed(
+            "iso-chain",
+            "assemble",
+            *args,
+            "--profile",
+            "profile.json",
+            "--settings",
+            "example/config.json",
+            "--answer",
+            "example/operator.ks",
+            "--output",
+            "saved.json",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("build", result.stdout)
+        result = self.installed("iso-chain", "validate-config", "--config", "saved.json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_export_is_private_and_release_specific(self):
         output = self.root / "private"
         previous = os.umask(0)
@@ -11412,6 +11438,189 @@ class DescribeTests(unittest.TestCase):
                 self.assertIn(b"usage:", result.stderr)
                 self.assertIn(b"unrecognized arguments", result.stderr)
                 self.assertEqual(list(self.root.iterdir()), [])
+
+
+class AssemblyTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.settings = self.root / "private-settings"
+        self.profile = self.root / "private-profile"
+        self.answer = self.root / "private-answer"
+        self.output = self.root / "private-output"
+        self.settings.write_bytes((REPOSITORY / "examples/rocky-interactive.json").read_bytes())
+        self.profile.write_text(json.dumps(rocky_profile()))
+
+    def assemble(self, *extra, distro="rocky", release="9.8", mode="interactive"):
+        args = [
+            "assemble",
+            "--distro",
+            distro,
+            "--release",
+            release,
+            "--mode",
+            mode,
+            "--settings",
+            self.settings,
+            "--profile",
+            self.profile,
+            "--output",
+            self.output,
+            *extra,
+        ]
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(sys, "argv", ["iso-chain", *map(str, args)]),
+            mock.patch("subprocess.run") as run,
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            result = iso_chain.main()
+            run.assert_not_called()
+        self.assertNotIn("private", out.getvalue() + err.getvalue())
+        return result, out.getvalue(), err.getvalue()
+
+    def refused(self, *extra, category="validation", **options):
+        code, out, err = self.assemble("--json", *extra, **options)
+        self.assertEqual(code, 1 if category == "io" else 2)
+        self.assertEqual(err, "")
+        report = json.loads(out)
+        self.assertEqual(report["version"], "iso-chain-assemble-v1")
+        self.assertEqual(report["outcome"], "failed")
+        self.assertEqual(report["error"], category)
+        self.assertTrue(report["next_step"])
+        self.assertFalse(self.output.exists())
+
+    def test_all_choices_preserve_settings_pins_and_explicit_operator_answer(self):
+        profiles = {
+            "fedora": manifest_data()["profiles"]["fedora"],
+            "rocky": rocky_profile(),
+            "rhel": rhel_profile("10.2"),
+            "ubuntu": ubuntu_profile(),
+            "opensuse": opensuse_profile(),
+        }
+        choices = iso_chain.installer_choices(None, None, None)
+        self.assertEqual(len(choices), 12)
+        for choice in choices:
+            distro, mode = choice.distro, choice.mode
+            with self.subTest(distro=distro, mode=mode):
+                prepared = profiles[distro]
+                prepared["kernel"].update(size=123, sha256="e" * 64)
+                prepared["minimum_memory_mib"] = 8192
+                self.profile.write_text(json.dumps(prepared))
+                release = prepared["release"]
+                (exact,) = iso_chain.installer_choices(distro, release, mode)
+                settings = iso_chain.template_config(exact)
+                settings.update(lpar="private-system", source="https://private.example")
+                settings["network"]["address"] = "192.0.2.80/24"
+                if mode == "keyed":
+                    settings.update(login_user="reader", ssh_authorized_keys=[KEY])
+                self.settings.write_text(json.dumps(settings))
+                profile = prepared.copy()
+                args = []
+                if mode == "operator":
+                    field = iso_chain.OPERATOR_FIELDS[distro]
+                    profile[field] = settings["profiles"][distro][field] + "\n"
+                    profile.pop("kickstart", None)
+                    self.answer.write_text(profile[field])
+                    args = ["--answer", self.answer]
+                code, out, err = self.assemble(
+                    "--json", *args, distro=distro, release=release, mode=mode
+                )
+                self.assertEqual(code, 0, (out, err))
+                self.assertEqual(err, "")
+                self.assertEqual(
+                    json.loads(out),
+                    {
+                        "version": "iso-chain-assemble-v1",
+                        "outcome": "passed",
+                        "error": None,
+                        "next_step": "build",
+                    },
+                )
+                expected = {**settings, "profiles": {distro: profile}}
+                self.assertEqual(self.output.read_bytes(), iso_chain._canonical_bytes(expected))
+                self.assertEqual(self.output.stat().st_mode & 0o777, 0o600)
+                self.output.unlink()
+
+    def test_rejects_conflicts_and_bad_profiles(self):
+        self.refused("--json", category="usage")
+        self.refused("--mode", "private-mode", category="usage")
+        self.refused("--answer", self.answer)
+        self.refused(mode="keyed")
+        self.refused(mode="operator")
+        for value in (None, rhel_profile(), {**rocky_profile(), "operator_kickstart": "reboot\n"}):
+            self.profile.write_text(json.dumps(value))
+            self.refused()
+        self.profile.write_text(json.dumps(rocky_profile()))
+        settings = json.loads(self.settings.read_bytes())
+        for edits in (
+            {"login_user": "reader", "ssh_authorized_keys": [KEY]},
+            {"operation_binding": "0" * 32},
+            {"source": "private"},
+            {"selected_profile": "other"},
+            {"profiles": {}},
+        ):
+            self.settings.write_text(json.dumps({**settings, **edits}))
+            self.refused()
+        settings["profiles"]["rocky"]["kernel"]["size"] = 6.0
+        self.settings.write_text(json.dumps(settings))
+        self.refused()
+
+    def test_bounded_regular_inputs_and_renderability(self):
+        for path in (self.settings, self.profile):
+            original = path.read_bytes()
+            for invalid in (
+                b"\xff",
+                b'{"private":1,"private":2}',
+                b"[" * 5000,
+                original + b" " * iso_chain.MAX_MANIFEST_BYTES,
+            ):
+                path.write_bytes(invalid)
+                self.refused()
+            path.unlink()
+            path.symlink_to(self.root / "private-missing")
+            self.refused()
+            path.unlink()
+            path.write_bytes(original)
+        self.settings.write_bytes((REPOSITORY / "examples/fedora-operator.json").read_bytes())
+        profile = manifest_data()["profiles"]["fedora"]
+        self.profile.write_text(json.dumps(profile))
+        for answer in (b"\xff", b"reboot\r\n", b"x" * (2**20 - 1) + b"\n", b"x" * 2**20 + b"\n"):
+            self.answer.write_bytes(answer)
+            self.refused("--answer", self.answer, distro="fedora", release="44", mode="operator")
+        profile["kickstart"]["size"] = -1
+        self.profile.write_text(json.dumps(profile))
+        self.answer.write_text("reboot\n")
+        self.refused("--answer", self.answer, distro="fedora", release="44", mode="operator")
+
+    def test_rejects_answer_aliases_and_release_mismatch(self):
+        self.settings.write_bytes((REPOSITORY / "examples/rhel-operator.json").read_bytes())
+        self.profile.write_text(json.dumps(rhel_profile("10.2")))
+        self.answer.write_text("reboot\n")
+        self.refused("--answer", self.answer, distro="rhel", mode="operator")
+        self.profile.write_text(json.dumps(rhel_profile()) + "\n")
+        self.answer.unlink()
+        self.answer.hardlink_to(self.settings)
+        self.refused("--answer", self.answer, distro="rhel", mode="operator")
+        self.refused("--answer", self.profile, distro="rhel", mode="operator")
+
+    def test_exclusive_publication(self):
+        self.output.symlink_to(self.root / "missing")
+        self.refused()
+        self.output.unlink()
+        link = os.link
+
+        def race(source, output):
+            self.output.write_text("winner")
+            link(source, output)
+
+        with mock.patch("os.link", side_effect=race):
+            code, out, err = self.assemble()
+        self.assertEqual(code, 2, (out, err))
+        self.assertEqual(self.output.read_text(), "winner")
+        self.assertEqual(set(self.root.iterdir()), {self.output, self.settings, self.profile})
+        self.output = self.root / "private-missing" / "output"
+        self.refused(category="io")
 
 
 class ExampleConfigurationTests(unittest.TestCase):
