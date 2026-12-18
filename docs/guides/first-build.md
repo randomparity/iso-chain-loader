@@ -36,7 +36,8 @@ remote content. Never build from these examples unchanged.
 1. Check the [host prerequisites](../../README.md#host-and-task-prerequisites).
    Network access starts with [Verify the release](rocky.md#verify-the-release). Check the
    Rocky 2022 key fingerprint and signed checksum before trusting the boot ISO digest.
-   Return to the checkout for [Prepare the profile](rocky.md#prepare-the-profile)
+   On macOS, run `just build-image` with Podman or Docker from the checkout before
+   extracting the ISO. Use the checkout for [Prepare the profile](rocky.md#prepare-the-profile)
    (installed Linux users can substitute `iso-chain` for `scripts/iso_chain.py`).
    Use the verified digest and matching BaseOS metadata. On macOS use the checkout build
    image as linked there. Preparation writes `rocky-prepared/profile.json` under
@@ -141,8 +142,8 @@ iso-chain build --config "$manifest" --grub-modules /usr/lib/grub/powerpc-ieee12
   --profiles rocky-prepared --output launcher.iso >build-result.json
 ```
 
-On macOS use a checkout, Podman or Docker and run `just build-image` at the repository
-root first. The wheel cannot run either container command. Check
+On macOS reuse the checkout image and engine from source preparation. The wheel
+cannot run either container command. Check
 [mount visibility](building-media.md#building-the-launcher-iso-on-macos) before building.
 The wizard uses the default engine. For a custom [SELinux wrapper](building-media.md#selinux-enforcing-hosts)
 use `container-build --engine` with its path. Back in the private directory run
