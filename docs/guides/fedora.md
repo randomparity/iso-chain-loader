@@ -75,7 +75,8 @@ ENGINE=$(command -v podman || command -v docker)
   --kickstart KICKSTART --minimum-memory-mib MIB --output "$HOME/iso-build/prepared"
 ```
 
-Copy `profile.json` into a private version 4 manifest whose `source` is the repository's origin,
+For [operator mode](#operator-kickstart), remove the fixture pin as described below. For fixture
+mode copy `profile.json` intact. Set the private manifest's `source` to the repository origin,
 here `https://dl.fedoraproject.org`. Fedora's primary release tree does not publish ppc64le; the
 [Fedora 44 ppc64le mirror list](https://mirrors.fedoraproject.org/mirrorlist?repo=fedora-44&arch=ppc64le)
 names other HTTPS mirrors of the same secondary tree. Any mirror whose kernel, initrd,
@@ -112,11 +113,9 @@ A Fedora profile can instead carry your own Kickstart in `operator_kickstart`
 ([ADR 0034](../adr/0034-carry-operator-installer-configuration-in-the-manifest.md)), in place of the
 profile's `kickstart` artifact. Start from the
 [starter Kickstart](../../assets/kickstart/fedora-44-operator-starter.ks), which is not the
-reference Kickstart above, and embed your copy in the manifest:
-
-```sh
-jq --rawfile text install.ks '.profiles.fedora.operator_kickstart = $text' fedora.json
-```
+reference Kickstart above.
+Use your private copy to
+[assemble the operator profile](building-media.md#assemble-an-operator-profile).
 
 Every profile in the manifest must then carry an operator file, and the manifest must carry no
 `login_user`, `ssh_authorized_keys` or `install` values. `build` stages the composed file as
@@ -128,7 +127,7 @@ marked disk, unless the manifest sets
 [`overwrite_disk`](verification.md#install-over-a-disk-that-is-not-blank). With
 `failure_poweroff: true` the composition also ends with the fixed `cmdline` and
 `%onerror` failure block. The guard starts a watcher for failures that block misses.
-`build` and `validate-config` check section names, `%end` and command quoting and
+With the flag, `build` and `validate-config` also check section names, `%end` and command quoting and
 [refuse competing hooks and inclusions](verification.md#failure-end-state).
 
 You own what the file does. Replace the starter's placeholder user and key; the file owns users,
@@ -138,8 +137,8 @@ Install GRUB to the one disk, close every section with `%end`, end with `reboot`
 passes `inst.repo` from the manifest source, so the starter names no repository; add no `url` or
 `repo` line that points elsewhere. The manifest and composed file carry the text in the clear, so
 keep both private. Check the manifest with
-[`validate-config`](building-media.md#validate-configuration-offline); it reads no Kickstart syntax,
-and [install evidence for operator media](verification.md#operator-file-media) stops at the installed-disk handoff.
+[`validate-config`](building-media.md#validate-configuration-offline).
+[Install evidence for operator media](verification.md#operator-file-media) stops at the installed-disk handoff.
 
 ## Proof status
 

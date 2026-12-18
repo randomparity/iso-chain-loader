@@ -11233,6 +11233,50 @@ class ExampleConfigurationTests(unittest.TestCase):
         self.assertEqual(before, {path: path.read_bytes() for path in self.root.iterdir()})
         return result
 
+    def test_manual_assembly_preserves_operator_answers_with_prepared_pins(self):
+        guide = (REPOSITORY / "docs/guides/building-media.md").read_text()
+        section = guide.split("## Assemble an operator profile\n", 1)
+        self.assertEqual(len(section), 2, "missing operator assembly procedure")
+        recipe = section[1].split("```python\n", 1)[1].split("```", 1)[0]
+        for prepared in (
+            manifest_data()["profiles"]["fedora"],
+            rocky_profile(),
+            rhel_profile(),
+            ubuntu_profile(),
+        ):
+            name = prepared["distribution"]
+            field = "operator_user_data" if name == "ubuntu" else "operator_kickstart"
+            data = json.loads((self.examples / f"{name}-operator.json").read_bytes())
+            answer = data["profiles"][name][field]
+            prepared["minimum_memory_mib"] = 8192
+            prepared["kernel"].update(size=42, sha256="e" * 64)
+            prepared["initramfs"].update(size=43, sha256="f" * 64)
+            if name == "ubuntu":
+                prepared["live_iso"].update(size=44, sha256="0" * 64)
+            else:
+                prepared["repository"]["treeinfo"].update(size=44, sha256="0" * 64)
+                prepared["repository"]["repomd"].update(size=45, sha256="9" * 64)
+
+            for args in ([], ["answer"]):
+                with self.subTest(name=name, args=args):
+                    work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+                    (work / "operator.json").write_text(json.dumps(data))
+                    (work / "profile.json").write_text(json.dumps(prepared))
+                    if args:
+                        answer += "\n"
+                        (work / "answer").write_bytes(answer.encode())
+                    subprocess.run(
+                        [sys.executable, "-c", recipe, *args], cwd=work, check=True, timeout=10
+                    )
+                    output = work / "manifest.json"
+                    expected = {**prepared, field: answer}
+                    expected.pop("kickstart", None)
+                    self.assertEqual(
+                        json.loads(output.read_bytes()), {**data, "profiles": {name: expected}}
+                    )
+                    result = self.cli("--config", output)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_fedora_operator_example_embeds_the_starter_and_not_the_proof_fixture(self):
         starter = (REPOSITORY / "assets/kickstart/fedora-44-operator-starter.ks").read_text()
         profile = json.loads((self.examples / "fedora-operator.json").read_text())["profiles"][
