@@ -5840,12 +5840,16 @@ def main() -> int:
     arguments = sys.argv[1:]
     before_terminator = arguments[: arguments.index("--")] if "--" in arguments else arguments
     json_mode = bool(arguments and arguments[0] in JSON_COMMANDS and "--json" in before_terminator)
+    catalog_mode = arguments[:1] == ["catalog"]
     try:
-        args = parser(json_errors=json_mode).parse_args()
+        args = parser(json_errors=json_mode or catalog_mode).parse_args()
         if getattr(args, "json", False) and not json_mode:
             parser().error("--json must be spelled in full before --")
     except ReportUsageError:
-        _json_report(arguments[0], "usage")
+        if catalog_mode:
+            _print_error("error: invalid catalog arguments, see catalog --help")
+        else:
+            _json_report(arguments[0], "usage")
         return 2
     try:
         if args.command == "validate-config":

@@ -11219,6 +11219,8 @@ class DescribeTests(unittest.TestCase):
             ("--distro", "rocky", "--release", "9.0"),
             ("--release", "9.9"),
             ("--mode", "PRIVATE"),
+            ("--format", "PRIVATE"),
+            ("--PRIVATE",),
             ("--distro", ""),
         ):
             with self.subTest(filters=filters):
