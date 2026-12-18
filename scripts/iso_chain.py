@@ -4702,10 +4702,16 @@ DESCRIBE_PREREQUISITES = (
                 "A Linux host with qemu-system-ppc64 and qemu-img, prepared media/source, private "
                 "capture storage, and enough guest RAM and disk for the chosen profile. The "
                 "documented run commands do not run on macOS. Packet verification needs tcpdump; "
-                "follow each sequence's capture/filter and disk-hash steps in verification."
+                "follow each sequence's capture/filter and disk-hash steps in verification. "
+                "The installed host name check needs jq for both guests, plus virt-cat for "
+                "Fedora or guestfish and btrfs-progs for openSUSE. On a Fedora host, "
+                "guestfs-tools provides virt-cat and libguestfs provides guestfish."
             ),
         ),
-        ("docs/guides/verification.md",),
+        (
+            "docs/guides/verification.md",
+            "docs/guides/verification.md#installed-host-name-on-fedora-and-opensuse",
+        ),
         ("serve-source", "smoke", *INSTALL_COMMANDS, "verify-pcap"),
     ),
     DescribeRow(

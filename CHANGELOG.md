@@ -35,3 +35,5 @@ The first version.
   Ubuntu guards skip the zero first and last MiB check. It destroys the disk's contents and is not
   secure erasure. `install-rocky`, `install-ubuntu` and `install-fedora` with operator
   configuration refuse such media with exit status 2. Media without the field are unchanged.
+- `describe` lists the tools for checking the installed host name on Fedora and openSUSE and
+  links to the verification steps.
