@@ -14,7 +14,7 @@ The first version.
 | Manifest | `version` 4 | Read, and embedded in media. Version 3 is refused with a regeneration hint. |
 | Target request | `iso-chain-target-v1`, `iso-chain-target-v2` | Read with `--target`. |
 | Shared block | `iso-chain-block-v1` | Read with `--block-config`, for a v2 target request. |
-| Producer result | `iso-chain-media-v1` | Printed by `build`, `container-build` and `inspect --result`. |
+| Producer result | `iso-chain-media-v1` | Printed by `build`, `container-build`, confirmed wizard builds and `inspect --result`. |
 | JSON report | `iso-chain-report-v1` | Printed with `--json`. |
 | Manifest assembly | `iso-chain-assemble-v1` | Printed by `assemble --json`. |
 | Installer choices | `iso-chain-catalog-v1` | Printed by `catalog --format json`. |
@@ -22,6 +22,9 @@ The first version.
 | Install `result.json` | `version` 1 | Written by the `install-*` commands and read by their verifiers. |
 | Evidence record | `version` 1 | Read by the `verify-*-evidence` commands. |
 
+- Add `wizard` to prompt for assembly inputs and optionally run one local ISO build after
+  confirmation. Declining returns 0, cancellation returns 130 and child failures retain the
+  saved manifest and propagate the exit status.
 - Add `assemble` to validate and save one canonical manifest from edited exported settings,
   a prepared profile and an operator answer when applicable.
 - Add `export-template` to write a private example and any standalone operator answer

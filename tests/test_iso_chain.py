@@ -10940,6 +10940,33 @@ class InstalledCommandTests(unittest.TestCase):
             timeout=30,
         )
 
+    def test_installed_wizard_saves_then_refuses_container(self):
+        profile = self.root / "profile"
+        profile.write_text(json.dumps(rocky_profile()))
+        inputs = [
+            "rocky",
+            "9.8",
+            "interactive",
+            str(REPOSITORY / "examples/rocky-interactive.json"),
+            "profile",
+            "manifest",
+            "container",
+            "",
+        ]
+        result = subprocess.run(
+            [self.bin / "iso-chain", "wizard"],
+            input="\n".join(inputs),
+            check=False,
+            cwd=self.root,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("checkout", result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertTrue((self.root / "manifest").is_file())
+
     def test_exports_indexed_examples_and_raw_answers_like_checkout(self):
         for choice in iso_chain.installer_choices(None, None, None):
             distro, mode = choice.distro, choice.mode
@@ -11479,6 +11506,95 @@ class AssemblyTests(unittest.TestCase):
         self.assertNotIn("private", out.getvalue() + err.getvalue())
         return result, out.getvalue(), err.getvalue()
 
+    def wizard(self, *lines, child=None, terminal=False):
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(sys, "argv", ["iso-chain", "wizard"]),
+            mock.patch.object(sys, "stdin", io.StringIO("".join(f"{line}\n" for line in lines))),
+            mock.patch.object(out, "isatty", return_value=terminal),
+            mock.patch("subprocess.run", side_effect=child) as run,
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = iso_chain.main()
+            if child:
+                run.assert_called_once()
+            else:
+                run.assert_not_called()
+        self.assertEqual(out.getvalue(), "")
+        self.assertNotIn("private", err.getvalue())
+        return code, err.getvalue()
+
+    def test_wizard_cancel_decline_and_prerequisites(self):
+        inputs = ("rocky", "9.8", "interactive", self.settings, self.profile, self.output)
+        with mock.patch("sys.stdin") as stream, mock.patch("subprocess.run") as run:
+            stream.readline.side_effect = KeyboardInterrupt
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(iso_chain.wizard(), 130)
+            run.assert_not_called()
+        self.assertEqual(self.wizard("private")[0], 130)
+        self.assertEqual(self.wizard("private" * 5000)[0], 2)
+        self.assertFalse(self.output.exists())
+        paths = ("kernel", "initramfs", "prepared", "new.iso")
+        with mock.patch("shutil.which", return_value="tool"):
+            for code, lines in (
+                (130, ()),
+                (0, ("",)),
+                (130, ("container", *paths)),
+                (0, ("container", *paths, "")),
+                (0, ("direct", "modules", *paths, "no")),
+            ):
+                with self.subTest(lines=lines):
+                    self.assertEqual(self.wizard(*inputs, *lines)[0], code)
+                    self.output.unlink()
+            self.assertEqual(self.wizard(*inputs, "container", *paths, "yes", terminal=True)[0], 2)
+            self.output.unlink()
+        with mock.patch("shutil.which", return_value=None):
+            code, err = self.wizard(*inputs, "direct")
+            self.assertEqual(code, 2)
+            self.assertIn("grub2-mkrescue", err)
+            self.output.unlink()
+            self.assertEqual(self.wizard(*inputs, "container")[0], 2)
+            self.assertTrue(self.output.is_file())
+
+    def test_wizard_builds_once_with_confirmed_snapshot_and_preserves_status(self):
+        inputs = ("rocky", "9.8", "interactive", self.settings, self.profile, self.output)
+        paths = ("-kernel", "initramfs", "prepared", "new.iso")
+        for builder, status in (("direct", 0), ("container", 2), ("direct", 17), ("direct", -15)):
+            with self.subTest(builder=builder, status=status):
+                modules = ["modules"] if builder == "direct" else []
+
+                def build(command, modules=modules, status=status, **options):
+                    self.assertEqual(command[2], "build" if modules else "container-build")
+                    args = iso_chain.parser().parse_args(command[2:])
+                    snapshot = Path(args.config)
+                    self.assertNotEqual(snapshot, self.output)
+                    self.assertEqual(snapshot.read_bytes(), self.output.read_bytes())
+                    self.assertEqual(Path(args.kernel), Path("-kernel").absolute())
+                    self.assertEqual(options["stderr"], subprocess.DEVNULL)
+                    self.assertEqual(options["stdin"], subprocess.DEVNULL)
+                    self.assertIsNone(options.get("stdout"))
+                    return subprocess.CompletedProcess(command, status)
+
+                with mock.patch("shutil.which", return_value="tool"):
+                    code, err = self.wizard(*inputs, builder, *modules, *paths, "yes", child=build)
+                self.assertEqual(code, status if status >= 0 else 143)
+                if builder == "container":
+                    self.assertIn("just build-image", err)
+                self.output.unlink()
+
+    def test_wizard_refuses_changed_manifest(self):
+        inputs = ("rocky", "9.8", "interactive", self.settings, self.profile, self.output)
+
+        def changed(name):
+            self.output.write_text("private replacement")
+            return name
+
+        with mock.patch("shutil.which", side_effect=changed):
+            code, err = self.wizard(*inputs, "container", "k", "i", "p", "o", "yes")
+        self.assertEqual(code, 2)
+        self.assertIn("changed", err)
+
     def refused(self, *extra, category="validation", **options):
         code, out, err = self.assemble("--json", *extra, **options)
         self.assertEqual(code, 1 if category == "io" else 2)
@@ -11540,6 +11656,13 @@ class AssemblyTests(unittest.TestCase):
                 expected = {**settings, "profiles": {distro: profile}}
                 self.assertEqual(self.output.read_bytes(), iso_chain._canonical_bytes(expected))
                 self.assertEqual(self.output.stat().st_mode & 0o777, 0o600)
+                canonical = self.output.read_bytes()
+                self.output.unlink()
+                code, err = self.wizard(
+                    distro, release, mode, self.settings, self.profile, *args[1:], self.output, ""
+                )
+                self.assertEqual(code, 0, err)
+                self.assertEqual(self.output.read_bytes(), canonical)
                 self.output.unlink()
 
     def test_rejects_conflicts_and_bad_profiles(self):
