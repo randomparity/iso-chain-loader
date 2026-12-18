@@ -7,7 +7,8 @@ files. For other distributions see [Fedora](fedora.md), [RHEL](rhel.md),
 
 ## Try the inputs offline
 
-Use the same version throughout. Replace `iso-chain` in the examples according to your setup.
+Provision the CLI before going offline. Initial setup may download Python and development
+tools. Use the same version throughout. Replace `iso-chain` in the examples according to your setup.
 
 - For the [installed CLI](../../README.md#install), use `"$HOME/iso-chain/bin/iso-chain"`.
 - For a checkout, run `just setup` and set `repo=$PWD` at its root. Use
@@ -36,7 +37,7 @@ remote content. Never build from these examples unchanged.
 ## Replace the inputs
 
 1. Check the [host prerequisites](../../README.md#host-and-task-prerequisites).
-   Network access starts with [Verify the release](rocky.md#verify-the-release). Check the
+   Release downloads begin with [Verify the release](rocky.md#verify-the-release). Check the
    Rocky 2022 key fingerprint and signed checksum before trusting the boot ISO digest.
    On macOS, run `just build-image` with Podman or Docker from the checkout before
    extracting the ISO. Use the checkout for [Prepare the profile](rocky.md#prepare-the-profile)
