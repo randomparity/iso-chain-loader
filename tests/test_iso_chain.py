@@ -1811,10 +1811,6 @@ class ManifestV4Tests(unittest.TestCase):
         )
         near_miss = (
             "# %onerror\n",
-            "%onerrors\n",
-            "%onerror-x\n",
-            "%OnError\n",
-            "%on error\n",
             "echo %onerror\n",
             "reboot # %onerror\n",
             "%pre\n  # %onerror\n%end\n",
@@ -1851,7 +1847,7 @@ class ManifestV4Tests(unittest.TestCase):
                 ):
                     self.load(self.operator_data(text, failure_poweroff=True))
                 self.load(self.operator_data(text))
-        self.load(self.operator_data("# %include x\n%includes\n", failure_poweroff=True))
+        self.load(self.operator_data("# %include x\n", failure_poweroff=True))
 
     def test_failure_poweroff_refuses_traceback_and_unreadable_section_lines(self):
         canary = "PRIVATE_OPERATOR_CANARY"
@@ -1880,12 +1876,8 @@ class ManifestV4Tests(unittest.TestCase):
                     self.load(self.operator_data(text))
         near_miss = (
             "# %traceback\n",
-            "%tracebacks\n",
-            "%traceback-x\n",
-            "%TraceBack\n",
             "echo %traceback\n",
             "reboot # %traceback\n",
-            "echo it's\n",
             '# %"unbalanced\n',
             "reboot # it's\n",
         )
@@ -1894,19 +1886,84 @@ class ManifestV4Tests(unittest.TestCase):
                 manifest = self.load(self.operator_data(text, failure_poweroff=True))[0]
                 self.assertEqual(manifest.profile("rocky").operator_text, text)
 
+    def test_failure_poweroff_checks_operator_kickstart_sections_and_command_quotes(self):
+        for profile in (fedora_profile(), rocky_profile(), rhel_profile()):
+            for text, rule in (
+                ("%includes\n", "unknown"),
+                ("%onerrors\n", "unknown"),
+                ("%onerror-x\n", "unknown"),
+                ("%OnError\n", "unknown"),
+                ("%on error\n", "unknown"),
+                ("%tracebacks\n", "unknown"),
+                ("%traceback-x\n", "unknown"),
+                ("%TraceBack\n", "unknown"),
+                ("echo it's\n", "quoting"),
+                ("%post\n", "%end"),
+                ("%post\xa0\n%end\n", "unknown"),
+                ("%pre\n%end\xa0#done\n", "%end"),
+                ("%pre\n\xa0'%onerror'\n%end\n", "must not declare %onerror"),
+                ("%pre\n%end # it's done\n", "quoting"),
+                ("%pre\n%post\n%end\n", "%end"),
+                ("%packages\n%end#comment\n", "%end"),
+                ("%pre\n'%end'\n", "%end"),
+                ("%end\n", "unknown"),
+                ('"%unknown"\n%end\n', "unknown"),
+                ("lang 'PRIVATE_CANARY\n", "quoting"),
+                ('%pre\n%end\nlang "PRIVATE_CANARY\n', "quoting"),
+            ):
+                with self.subTest(distribution=profile["distribution"], text=text):
+                    data = manifest_data(
+                        profiles={"operator": dict(profile, operator_kickstart=text)},
+                        selected_profile="operator",
+                    )
+                    self.assertEqual(self.load(data)[0].profile("operator").operator_text, text)
+                    with self.assertRaisesRegex(iso_chain.ValidationError, rule) as caught:
+                        self.load(dict(data, failure_poweroff=True))
+                    self.assertNotIn("PRIVATE_CANARY", str(caught.exception))
+
+    def test_failure_poweroff_preserves_operator_section_bodies(self):
+        text = (
+            "lang 'en_US' # it's valid\n"
+            '"%pre"\necho "first\nsecond"\n%literal\n  %end # done\n'
+            "%pre-install\n%end\n%post\n%end\n%packages\n%end\n"
+            "%addon example\n%end\n%anaconda\n%end\n%certificate\n%end\n"
+        )
+        manifest = self.load(self.operator_data(text, failure_poweroff=True))[0]
+        self.assertEqual(manifest.profile("rocky").operator_text, text)
+
     def test_failure_poweroff_refusal_runs_before_any_external_command(self):
         path = self.root / "manifest.json"
-        path.write_text(json.dumps(self.operator_data("%onerror\n%end\n", failure_poweroff=True)))
-        with (
-            mock.patch("scripts.iso_chain.subprocess.run") as run,
-            mock.patch("scripts.iso_chain.subprocess.Popen") as popen,
-            mock.patch.object(sys, "argv", ["iso_chain", "validate-config", "--config", str(path)]),
-            contextlib.redirect_stderr(io.StringIO()) as stderr,
+        build = [
+            "--kernel=kernel",
+            "--initramfs=initramfs",
+            "--grub-modules=modules",
+            "--profiles=profiles",
+            f"--output={self.root / 'out.iso'}",
+        ]
+        for text, rule in (
+            ("%onerror\n%end\n", "must not declare %onerror"),
+            ("%pre\nPRIVATE_CANARY\n", "%end"),
+            ("%PRIVATE_CANARY\n", "unknown"),
+            ("lang 'PRIVATE_CANARY\n", "quoting"),
         ):
-            self.assertEqual(iso_chain.main(), 2)
-        run.assert_not_called()
-        popen.assert_not_called()
-        self.assertIn("must not declare %onerror", stderr.getvalue())
+            path.write_text(json.dumps(self.operator_data(text, failure_poweroff=True)))
+            for command, args in (("validate-config", []), ("build", build)):
+                argv = ["iso_chain", command, "--config", str(path), *args]
+                with (
+                    self.subTest(command=command, rule=rule),
+                    mock.patch("scripts.iso_chain.subprocess.run") as run,
+                    mock.patch("scripts.iso_chain.subprocess.Popen") as popen,
+                    mock.patch.object(sys, "argv", argv),
+                    contextlib.redirect_stderr(io.StringIO()) as stderr,
+                ):
+                    self.assertEqual(iso_chain.main(), 2)
+                    run.assert_not_called()
+                    popen.assert_not_called()
+                    self.assertIn(
+                        "error: manifest profiles.<profile>.operator_kickstart", stderr.getvalue()
+                    )
+                    self.assertIn(rule, stderr.getvalue())
+                    self.assertNotIn("PRIVATE_CANARY", stderr.getvalue())
 
     def ubuntu_operator_data(self, autoinstall, **changes):
         text = "#cloud-config\n" + json.dumps({"autoinstall": autoinstall}) + "\n"

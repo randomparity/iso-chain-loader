@@ -97,8 +97,10 @@ HMC/VIOS orchestration belongs to #6; firmware security and native PowerVM proof
   refuses an operator Kickstart line that starts `%onerror`, `%traceback`, `%include` or `%ksappend`,
   or starts `%` and cannot be tokenized. In operator Kickstart the guard also starts a fixed watcher
   that ends a failed operator `%pre --erroronfail` or `%post --erroronfail` and a Kickstart command
-  error the same way. Fedora's two fixed fixtures and operator Kickstart whose sections or quoting
-  Anaconda cannot read stay uncovered
+  error the same way. With this setting, `build` and `validate-config` also refuse missing `%end`,
+  unknown top-level sections and unbalanced command quotes in operator Kickstart
+  ([ADR 0048](docs/adr/0048-validate-operator-kickstart-before-installation.md)).
+  Fedora's two fixed fixtures and other errors before the guard runs stay uncovered
   ([ADR 0039](docs/adr/0039-end-failed-kickstart-installs-in-poweroff-on-request.md),
   [QEMU proof](docs/experiments/2026-12-14-kickstart-failure-hook.md),
   [ADR 0044](docs/adr/0044-watch-anaconda-for-failures-its-error-hook-misses.md),

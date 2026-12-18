@@ -178,6 +178,9 @@ CONTAINER_INITRAMFS_SCRIPT = (
 )
 ROCKY_KICKSTART = ASSETS / "kickstart/rocky-9.8-unattended.ks"
 RHEL_KICKSTART = ASSETS / "kickstart/rhel-unattended.ks"
+KICKSTART_SECTIONS = frozenset(
+    {"%pre", "%pre-install", "%post", "%packages", "%addon", "%anaconda", "%certificate"}
+)
 UBUNTU_AUTOINSTALL = ASSETS / "autoinstall/ubuntu-26.04.1.json"
 # ADR 0034: operator installer configuration, refused where YAML 1.1 or str.splitlines would not
 # read it literally. Only TAB and LF remain of the C0 and C1 controls.
@@ -1146,7 +1149,7 @@ def _true_flag(root: dict[str, object], field: str) -> bool:
 
 
 def _kickstart_first_word(line: str) -> str | None:
-    """Return a line's first word as pykickstart reads it; None for an unreadable % line."""
+    """Read the stripped first word for ADR 0041, or None for an unreadable % line."""
     stripped = line.strip()
     if stripped.startswith("%ksappend"):  # pykickstart's preprocessor matches the prefix
         return "%ksappend"
@@ -1155,6 +1158,69 @@ def _kickstart_first_word(line: str) -> str | None:
     except ValueError:  # an unbalanced quote is a Kickstart syntax error before any hook runs
         return None if stripped.startswith("%") else ""
     return words[0] if words else ""
+
+
+def _check_kickstart_directive(line: str, field: str) -> None:
+    """Apply the stricter hook and inclusion rules even inside scripts and here-documents."""
+    if "%" not in line:
+        return
+    first = _kickstart_first_word(line)
+    if first == "%onerror":
+        _manifest_error(field, "must not declare %onerror when failure_poweroff is set (ADR 0039)")
+    if first == "%traceback":
+        _manifest_error(
+            field, "must not declare %traceback when failure_poweroff is set (ADR 0041)"
+        )
+    if first is None:
+        _manifest_error(
+            field,
+            "must not contain a % line that cannot be read as a section header when "
+            "failure_poweroff is set (ADR 0041)",
+        )
+    if first in {"%include", "%ksappend"}:
+        _manifest_error(
+            field, "must not use %include or %ksappend when failure_poweroff is set (ADR 0039)"
+        )
+
+
+def _kickstart_section_word(line: str, field: str, in_section: bool) -> str:
+    # pykickstart prefilters literal boundary words in bodies, then confirms them with
+    # shlex. Keep the original whitespace: shlex and str.split disagree on Unicode spaces.
+    if in_section:
+        if not line.lstrip().startswith("%"):
+            return ""
+        candidate = line.split(maxsplit=1)[0]
+        if candidate != "%end" and candidate not in KICKSTART_SECTIONS:
+            return ""
+    try:
+        words = shlex.split(line, comments=not in_section)
+    except ValueError:
+        _manifest_error(
+            field, "must fix command or section quoting when failure_poweroff is set (ADR 0048)"
+        )
+    return words[0] if words else ""
+
+
+def _validate_operator_kickstart(text: str, field: str) -> None:
+    """Check opted-in Kickstart structure without interpreting section bodies (ADR 0048)."""
+    in_section = False
+    missing_end = "must close each section with %end when failure_poweroff is set (ADR 0048)"
+    for line in text.splitlines(keepends=True):
+        _check_kickstart_directive(line, field)
+        word = _kickstart_section_word(line, field, in_section)
+        if in_section:
+            if word in KICKSTART_SECTIONS:
+                _manifest_error(field, missing_end)
+            in_section = word != "%end"
+        elif word.startswith("%"):
+            if word not in KICKSTART_SECTIONS:
+                _manifest_error(
+                    field,
+                    "must fix unknown sections or stray %end with failure_poweroff (ADR 0048)",
+                )
+            in_section = True
+    if in_section:
+        _manifest_error(field, missing_end)
 
 
 def _refuse_operator_failure_hook(profiles: tuple[tuple[str, InstallerProfile], ...]) -> None:
@@ -1169,28 +1235,7 @@ def _refuse_operator_failure_hook(profiles: tuple[tuple[str, InstallerProfile], 
                     field, "must not declare error-commands when failure_poweroff is set (ADR 0040)"
                 )
             continue
-        # A line inside a script body that looks like a header is refused too: refusing costs less
-        # than parsing the shell.
-        words = {_kickstart_first_word(line) for line in profile.operator_text.split("\n")}
-        if "%onerror" in words:
-            _manifest_error(
-                field, "must not declare %onerror when failure_poweroff is set (ADR 0039)"
-            )
-        if "%traceback" in words:
-            _manifest_error(
-                field, "must not declare %traceback when failure_poweroff is set (ADR 0041)"
-            )
-        if None in words:
-            _manifest_error(
-                field,
-                "must not contain a % line that cannot be read as a section header when "
-                "failure_poweroff is set (ADR 0041)",
-            )
-        if words & {"%include", "%ksappend"}:
-            _manifest_error(
-                field,
-                "must not use %include or %ksappend when failure_poweroff is set (ADR 0039)",
-            )
+        _validate_operator_kickstart(profile.operator_text, field)
 
 
 def _canonical_bytes(data: object) -> bytes:

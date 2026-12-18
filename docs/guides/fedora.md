@@ -127,13 +127,13 @@ MiB), your text unchanged, then a last `%post` that sets `iso_chain_installed=1`
 marked disk, unless the manifest sets
 [`overwrite_disk`](verification.md#install-over-a-disk-that-is-not-blank). With
 `failure_poweroff: true` the composition also ends with the fixed `cmdline` and
-`%onerror` failure block, the guard starts a watcher for the operator failures that block misses, and
-the build refuses a file with a line that starts `%onerror`,
-`%traceback`, `%include` or `%ksappend`, or starts `%` and cannot be tokenized ([failure end state](verification.md#failure-end-state)).
+`%onerror` failure block. The guard starts a watcher for failures that block misses.
+`build` and `validate-config` check section names, `%end` and command quoting and
+[refuse competing hooks and inclusions](verification.md#failure-end-state).
 
 You own what the file does. Replace the starter's placeholder user and key; the file owns users,
-root, privileges, host name, installed network and partitioning, and the tool does not read or check
-it. Install GRUB to the one disk, close every section with `%end`, end with `reboot` (not
+root, privileges, host name, installed network and partitioning.
+Install GRUB to the one disk, close every section with `%end`, end with `reboot` (not
 `poweroff`), and keep the firmware boot order with `bootloader --leavebootorder`. The launcher
 passes `inst.repo` from the manifest source, so the starter names no repository; add no `url` or
 `repo` line that points elsewhere. The manifest and composed file carry the text in the clear, so
