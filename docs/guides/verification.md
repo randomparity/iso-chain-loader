@@ -354,8 +354,10 @@ also starts a fixed background watcher
 install the same way within a few seconds of a failed operator script that carries `--erroronfail`,
 or of Anaconda exiting with an error, such as a Kickstart command it does not know. `cmdline`
 makes Anaconda fail instead of asking, and it overrides an operator `text` or `graphical`. An
-operator `vnc` still starts Anaconda's VNC server; a failure there ended in the marker too, but the
-console does not show which of the two mechanisms printed it. The stage is always `installer`.
+operator `vnc` still starts Anaconda's VNC server. In one
+[instrumented Rocky 9.8 run](../experiments/2026-12-18-rocky-vpkg.md) with no client connected,
+a missing package triggered `%onerror`. The hook printed the only marker and the guest powered
+off. The ordinary marker alone cannot identify its writer. The stage is always `installer`.
 
 With the setting, `build` and `validate-config` refuse an operator Kickstart with a line that
 starts `%onerror`, `%traceback`, `%include` or `%ksappend`, or starts `%` and cannot be tokenized,
@@ -375,7 +377,8 @@ Without the setting nothing changes.
 | Tool-owned completion-marker `%post` fails | Yes, `EXIT` trap | Rocky 9.8, QEMU |
 | Derived network `%post` fails | Yes, `EXIT` trap, then sysrq | Rocky 9.8, QEMU (a `false` line added at build) |
 | Missing package, incomplete storage layout | Yes, `%onerror` under `cmdline` | Rocky 9.8, QEMU |
-| Missing package with an operator `graphical` or `vnc` | Yes (`vnc`: hook or watcher, not shown) | Rocky 9.8, QEMU |
+| Missing package with an operator `graphical` | Yes | Rocky 9.8, QEMU |
+| Missing package with an operator `vnc`, no client | Yes, `%onerror` in the instrumented run | Rocky 9.8, QEMU |
 | Operator `%pre --erroronfail` or `%post --erroronfail` fails | Yes, watcher (Fedora `%post`: watcher or `%onerror`) | Rocky 9.8 and Fedora 44, QEMU |
 | Operator script without `--erroronfail` fails | No: Anaconda continues | Rocky 9.8 and Fedora 44, QEMU |
 | Command error in operator Kickstart, such as an unknown command | Yes, watcher | Rocky 9.8, QEMU (unknown command) |
