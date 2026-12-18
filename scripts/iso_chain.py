@@ -10,6 +10,7 @@ import functools
 import hashlib
 import http.client
 import http.server
+import importlib.metadata
 import ipaddress
 import json
 import os
@@ -24,6 +25,7 @@ import sys
 import tempfile
 import threading
 import time
+import tomllib
 import urllib.error
 import urllib.request
 import uuid
@@ -4762,6 +4764,28 @@ JSON_COMMANDS = (
 )
 
 
+class VersionAction(argparse.Action):
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: object,
+        option_string: str | None = None,
+    ) -> NoReturn:
+        try:
+            if INSTALLED:
+                version = importlib.metadata.version("iso-chain-loader")
+            else:
+                with (REPOSITORY_ROOT / "pyproject.toml").open("rb") as source:
+                    version = tomllib.load(source)["project"]["version"]
+        except (OSError, ValueError, KeyError, TypeError, importlib.metadata.PackageNotFoundError):
+            parser.error("cannot read iso-chain version metadata")
+        if not isinstance(version, str) or not version:
+            parser.error("invalid iso-chain version metadata")
+        print(f"iso-chain {version}")
+        parser.exit()
+
+
 def parser(*, json_errors: bool = False) -> argparse.ArgumentParser:
     argument_parser = ReportArgumentParser if json_errors else TextArgumentParser
     result = argument_parser(
@@ -4772,6 +4796,9 @@ def parser(*, json_errors: bool = False) -> argparse.ArgumentParser:
             "evidence in private storage (umask 077)."
         ),
         epilog=("Example:\n  python scripts/iso_chain.py build --help"),
+    )
+    result.add_argument(
+        "--version", action=VersionAction, nargs=0, help="Show the CLI version and exit"
     )
     commands = result.add_subparsers(
         dest="command",

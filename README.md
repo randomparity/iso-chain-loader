@@ -111,6 +111,8 @@ guides name below `assets/` are; this prints the installed directory:
 "$HOME/iso-chain/bin/python" -c 'from iso_chain_loader import iso_chain; print(iso_chain.ASSETS)'
 ```
 
+Run `"$HOME/iso-chain/bin/iso-chain" --version` to check the installed release or
+`python3 scripts/iso_chain.py --version` to check the checkout. Both print `iso-chain VERSION`.
 [CHANGELOG.md](CHANGELOG.md) lists the request, result and manifest formats of each version.
 
 Development
