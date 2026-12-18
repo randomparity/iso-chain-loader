@@ -8,6 +8,11 @@ version = "0.1.0"
 description = "Build and exercise a ppc64le POWER9 optical bootstrap chain"
 requires-python = ">=3.12"
 
+[project.urls]
+Repository = "https://github.com/randomparity/iso-chain-loader"
+Issues = "https://github.com/randomparity/iso-chain-loader/issues"
+Changelog = "https://github.com/randomparity/iso-chain-loader/blob/main/CHANGELOG.md"
+
 [project.scripts]
 iso-chain = "iso_chain_loader.iso_chain:main"
 
