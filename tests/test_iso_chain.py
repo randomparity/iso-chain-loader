@@ -10625,6 +10625,17 @@ class CLIHelpTests(unittest.TestCase):
             timeout=10,
         )
 
+    def test_version(self):
+        metadata = self.root / "iso_chain_loader-99.dist-info"
+        metadata.mkdir()
+        (metadata / "METADATA").write_text("Name: iso-chain-loader\nVersion: 99\n")
+        self.environment["PYTHONPATH"] = str(self.root)
+        version = tomllib.loads((REPOSITORY / "pyproject.toml").read_text())["project"]["version"]
+        result = self.cli("--version")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"iso-chain {version}\n")
+        self.assertEqual(result.stderr, "")
+
     def test_documented_focused_unittest_command_runs_tests(self) -> None:
         command = ".venv/bin/python -m unittest -v tests.test_iso_chain.ManifestV4Tests"
         self.assertTrue(command in (REPOSITORY / "AGENTS.md").read_text(), command)
@@ -10785,16 +10796,26 @@ class InstalledCommandTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
-    def installed(self, program, *arguments):
+    def installed(self, program, *arguments, **environment):
         return subprocess.run(
             [str(self.bin / program), *arguments],
             cwd=self.root,
-            env={"PATH": "", "LC_ALL": "C.UTF-8"},
+            env={"PATH": "", "LC_ALL": "C.UTF-8", **environment},
             check=False,
             capture_output=True,
             text=True,
             timeout=30,
         )
+
+    def test_version(self):
+        version = tomllib.loads((REPOSITORY / "pyproject.toml").read_text())["project"]["version"]
+        metadata = self.root / "iso_chain_loader.egg-info"
+        metadata.mkdir()
+        (metadata / "PKG-INFO").write_text("Name: iso-chain-loader\nVersion: 99\n")
+        result = self.installed("iso-chain", "--version", PYTHONPATH=str(self.root))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"iso-chain {version}\n")
+        self.assertEqual(result.stderr, "")
 
     def test_project_urls(self):
         code = (

@@ -22,6 +22,7 @@ The first version.
 
 - Add the installable `iso-chain-loader` distribution with the `iso-chain` command. It carries the
   installer templates and launcher assets.
+- Add `--version` to print `iso-chain VERSION` and exit 0 from a checkout or installed wheel.
 - `container-build` and `container-prepare-initramfs` need a repository checkout and refuse to run
   from an installed copy.
 - With `failure_poweroff`, composed operator Kickstart also prints `ISO_CHAIN: failed
