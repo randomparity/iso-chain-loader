@@ -10796,11 +10796,11 @@ class InstalledCommandTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
-    def installed(self, program, *arguments):
+    def installed(self, program, *arguments, **environment):
         return subprocess.run(
             [str(self.bin / program), *arguments],
             cwd=self.root,
-            env={"PATH": "", "LC_ALL": "C.UTF-8"},
+            env={"PATH": "", "LC_ALL": "C.UTF-8", **environment},
             check=False,
             capture_output=True,
             text=True,
@@ -10809,7 +10809,10 @@ class InstalledCommandTests(unittest.TestCase):
 
     def test_version(self):
         version = tomllib.loads((REPOSITORY / "pyproject.toml").read_text())["project"]["version"]
-        result = self.installed("iso-chain", "--version")
+        metadata = self.root / "iso_chain_loader.egg-info"
+        metadata.mkdir()
+        (metadata / "PKG-INFO").write_text("Name: iso-chain-loader\nVersion: 99\n")
+        result = self.installed("iso-chain", "--version", PYTHONPATH=str(self.root))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, f"iso-chain {version}\n")
         self.assertEqual(result.stderr, "")

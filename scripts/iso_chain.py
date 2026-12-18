@@ -4774,11 +4774,15 @@ class VersionAction(argparse.Action):
     ) -> NoReturn:
         try:
             if INSTALLED:
-                version = importlib.metadata.version("iso-chain-loader")
+                # An unrelated checkout on PYTHONPATH can supply stale egg-info.
+                (distribution,) = importlib.metadata.distributions(
+                    name="iso-chain-loader", path=[str(REPOSITORY_ROOT)]
+                )
+                version = distribution.version
             else:
                 with (REPOSITORY_ROOT / "pyproject.toml").open("rb") as source:
                     version = tomllib.load(source)["project"]["version"]
-        except (OSError, ValueError, KeyError, TypeError, importlib.metadata.PackageNotFoundError):
+        except (OSError, ValueError, KeyError, TypeError):
             parser.error("cannot read iso-chain version metadata")
         if not isinstance(version, str) or not version:
             parser.error("invalid iso-chain version metadata")
