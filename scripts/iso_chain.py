@@ -4983,7 +4983,7 @@ def assemble_manifest(
 
 def assemble(
     choice: InstallerChoice, settings: Path, profile: Path, answer: Path | None, output: Path
-) -> None:
+) -> bytes:
     if os.path.lexists(output):
         raise ValidationError("choose a new manifest output")
     try:
@@ -5005,6 +5005,94 @@ def assemble(
         raise ValidationError("choose a new manifest output") from None
     except OSError:
         raise OSError("cannot save manifest, check output directory and permissions") from None
+    return canonical
+
+
+def _prompt(label: str, *, optional: bool = False) -> str:
+    _print_error(label)
+    if sys.stderr is None:
+        raise OSError("cannot display wizard prompt")
+    line = sys.stdin.readline(4098)
+    if len(line) > 4097 or "\0" in line:
+        raise ValidationError("enter at most 4096 characters without NUL")
+    if not line.endswith("\n"):
+        raise EOFError
+    value = line[:-1]
+    if not optional and not value.strip():
+        raise ValidationError("enter a choice or file path")
+    return value
+
+
+def _offer_build(output: Path, canonical: bytes) -> int:
+    builder = _prompt("Builder (direct, container or Enter to skip) [skip]", optional=True)
+    if not builder:
+        return 0
+    fields = ["kernel", "initramfs", "profiles", "output"]
+    if builder == "direct":
+        command = "build"
+        fields.insert(0, "grub-modules")
+        for tool in ("grub2-mkrescue", "xorriso"):
+            if shutil.which(tool) is None:
+                raise ValidationError(f"install {tool} for direct builds")
+    elif builder == "container":
+        command = "container-build"
+        _require_checkout(command)
+        _container_engine(None)
+        _print_error("Use the prebuilt image from just build-image.")
+    else:
+        raise ValidationError("choose direct, container or Enter")
+    if sys.stdout is None or sys.stdout.isatty():
+        raise ValidationError("redirect stdout to a protected file for the media result")
+    _print_error("Supply launcher files, the prepared profiles directory and a new ISO path.")
+    arguments = []
+    for field in fields:
+        arguments.extend([f"--{field}", str(Path(_prompt(field)).absolute())])
+    if _prompt(f"Run {command}? Type yes to build [no]", optional=True) != "yes":
+        return 0
+    if _bounded_file(output, "saved manifest", MAX_MANIFEST_BYTES) != canonical:
+        raise ValidationError("saved manifest changed, refusing build")
+    # Both builders reopen --config. Pin the confirmed bytes through the child read.
+    with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
+        snapshot = Path(temporary) / "manifest.json"
+        snapshot.write_bytes(canonical)
+        result = subprocess.run(
+            [sys.executable, __file__, command, "--config", str(snapshot), *arguments],
+            stdin=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    if result.returncode:
+        _print_error("Build failed. Check tools, launcher files, profiles and ISO destination.")
+    return result.returncode if result.returncode >= 0 else 128 - result.returncode
+
+
+def wizard() -> int:
+    if sys.stdin is None:
+        return 130
+    try:
+        for choice in installer_choices(None, None, None):
+            _print_error(f"{choice.distro} {', '.join(choice.releases)} {choice.mode}")
+        (choice,) = installer_choices(_prompt("Distro"), _prompt("Release"), _prompt("Mode"))
+        settings = Path(_prompt("Edited export config.json"))
+        profile = Path(_prompt("Prepared profile.json"))
+        answer = (
+            Path(_prompt(f"Operator {choice.answer} file")) if choice.mode == "operator" else None
+        )
+        output = Path(_prompt("New manifest path"))
+        canonical = assemble(choice, settings, profile, answer, output)
+        _print_error(
+            f"Saved validated manifest for {choice.distro} {choice.releases[0]} {choice.mode}."
+        )
+        return _offer_build(output, canonical)
+    except (KeyboardInterrupt, EOFError):
+        _print_error("Wizard cancelled.")
+        return 130
+    except OSError:
+        raise OSError("check input and output permissions and build tools") from None
+    except ValidationError:
+        raise
+    except ValueError:
+        raise ValidationError("check wizard input encoding and paths") from None
 
 
 def _assembly_report(category: str | None = None) -> None:
@@ -5892,6 +5980,17 @@ def parser(*, json_errors: bool = False) -> argparse.ArgumentParser:
         allow_abbrev=False,
     )
     export.add_argument("--output", required=True, type=Path, help="New private directory")
+    commands.add_parser(
+        "wizard",
+        help="Guide manifest assembly and optionally build a local ISO",
+        description=(
+            "Enter catalog choices and file paths as for assemble. Build only after yes. "
+            "Container builds require a checkout. Redirect stdout to a protected file "
+            "for the media result. Use assemble for automation."
+        ),
+        epilog="Example:\n  python scripts/iso_chain.py wizard",
+        allow_abbrev=False,
+    )
     assembly = commands.add_parser(
         "assemble",
         help="Save one validated manifest offline from private files",
@@ -6065,7 +6164,9 @@ def main() -> int:
     json_mode = bool(
         arguments and arguments[0] in (*JSON_COMMANDS, "assemble") and "--json" in before_terminator
     )
-    safe_usage = bool(arguments and arguments[0] in ("catalog", "export-template", "assemble"))
+    safe_usage = bool(
+        arguments and arguments[0] in ("catalog", "export-template", "assemble", "wizard")
+    )
     try:
         args = parser(json_errors=json_mode or safe_usage).parse_args()
         if getattr(args, "json", False) and not json_mode:
@@ -6129,6 +6230,8 @@ def main() -> int:
             _print_checks(args)
         elif args.command == "serve-source":
             serve_source(args)
+        elif args.command == "wizard":
+            return wizard()
         elif args.command == "assemble":
             (choice,) = installer_choices(args.distro, args.release, args.mode)
             assemble(choice, args.settings, args.profile, args.answer, args.output)

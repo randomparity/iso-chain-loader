@@ -61,6 +61,29 @@ Text is the default. With `--json`, `version` is `iso-chain-assemble-v1`. Succes
 `failed`, `error` is `usage` or `validation` (exit 2) or `io` (exit 1), and `next_step`
 suggests a correction. Check for completed output before retrying after an interruption.
 
+For guided entry use `wizard` instead of `assemble`. Work in a private terminal and use a
+fresh result file in a trusted private directory. Keep automated callers on `assemble`.
+
+```sh
+umask 077
+set -C
+iso-chain wizard >media-result.json
+```
+
+Enter the distro, release, mode and the same file paths as above, one per line. The wizard
+saves the validated manifest first. Press Enter to finish there or choose `direct` (local
+GRUB modules, `grub2-mkrescue` and xorriso) or `container` (checkout only, Podman or Docker
+with the image from `just build-image`). Supply the direct GRUB directory when prompted,
+launcher kernel, initramfs, prepared directory and a fresh ISO path. Only `yes` starts a
+build. The wizard checks the saved manifest and builds from a temporary copy of the
+validated bytes. A build requires redirected stdout for the private media result.
+
+Declining returns 0 with no result bytes. EOF or Ctrl-C cancels entry with exit 130.
+Invalid input or missing tools detected before launch return 2, I/O errors return 1.
+A failed builder leaves the manifest in place and returns its status (128 plus the signal
+number for a signal). Child diagnostics are hidden to protect private values. Check for
+completed files before retrying.
+
 Source schemes follow the shared [source URL rules](docs/guides/sources.md#source-url-rules).
 Whether each installer decodes an FTP escape and resolves its path against the login directory
 stays unproven until #70. Memory floors are the `--minimum-memory-mib` values the guides use. Proof
