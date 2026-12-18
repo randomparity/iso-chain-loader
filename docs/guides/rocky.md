@@ -145,12 +145,9 @@ QEMU run, including an SSH login with the injected key; it is not native PowerVM
 ## Operator Kickstart
 
 A Rocky profile can instead carry your own Kickstart in `operator_kickstart`
-([ADR 0034](../adr/0034-carry-operator-installer-configuration-in-the-manifest.md)). Embed the
-file in the manifest:
-
-```sh
-jq --rawfile text install.ks '.profiles.rocky.operator_kickstart = $text' base.json
-```
+([ADR 0034](../adr/0034-carry-operator-installer-configuration-in-the-manifest.md)).
+Use your private copy to
+[assemble the operator profile](building-media.md#assemble-an-operator-profile).
 
 Every profile in the manifest must then carry an operator file, and the manifest must carry no
 `login_user`, `ssh_authorized_keys` or `install` values. `build` stages the composed file as
@@ -162,7 +159,7 @@ once composed. The ISO's menu then boots only a marked disk, unless the manifest
 [`overwrite_disk`](verification.md#install-over-a-disk-that-is-not-blank). With `failure_poweroff: true` the
 composition also ends with the fixed `cmdline` and
 `%onerror` failure block. The guard starts a watcher for failures that block misses.
-`build` and `validate-config` check section names, `%end` and command quoting and
+With the flag, `build` and `validate-config` also check section names, `%end` and command quoting and
 [refuse competing hooks and inclusions](verification.md#failure-end-state).
 
 The file owns users, root, privileges, host name, installed network and partitioning.
@@ -172,8 +169,8 @@ police network or source commands, but passing evidence will need the file to fe
 manifest source. The manifest and composed file carry the text
 in the clear, so keep both private.
 Check the manifest with [`validate-config`](building-media.md#validate-configuration-offline);
-the [operator example](../../examples/rocky-operator.json) is a synthetic starting point. `validate-config` reads no
-Kickstart syntax, and [install evidence for operator media](verification.md#operator-file-media) stops at the installed-disk handoff.
+the [operator example](../../examples/rocky-operator.json) is a synthetic starting point.
+[Install evidence for operator media](verification.md#operator-file-media) stops at the installed-disk handoff.
 
 ## Proof status
 

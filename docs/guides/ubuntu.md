@@ -141,12 +141,9 @@ SSH login with the injected key, and an interrupted install; it is not native Po
 
 An Ubuntu profile can instead carry your own autoinstall in `operator_user_data`
 ([ADR 0034](../adr/0034-carry-operator-installer-configuration-in-the-manifest.md)). The text is
-`#cloud-config` followed by one JSON object whose only key is `autoinstall`; embed it in the
-manifest:
-
-```sh
-jq --rawfile text user-data '.profiles.ubuntu.operator_user_data = $text' base.json
-```
+`#cloud-config` followed by one JSON object whose only key is `autoinstall`.
+Use your private copy to
+[assemble the operator profile](building-media.md#assemble-an-operator-profile).
 
 The manifest must carry exactly one profile and no `login_user`, `ssh_authorized_keys` or `install`
 values. Numbers must be integers, keys at most 1,000 characters once serialised, and nesting at most

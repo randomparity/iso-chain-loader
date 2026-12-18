@@ -48,6 +48,8 @@ only a public test key; replace it with your own public key before creating priv
 | --- | --- |
 | Fedora 44 with the existing Kickstart fixture | [fedora.json](../../examples/fedora.json) |
 | Fedora 44 with an operator Kickstart | [fedora-operator.json](../../examples/fedora-operator.json) |
+| Rocky 9.8 with an operator Kickstart | [rocky-operator.json](../../examples/rocky-operator.json) |
+| RHEL 9.8 with an operator Kickstart | [rhel-operator.json](../../examples/rhel-operator.json) |
 | Rocky 9.8 interactive | [rocky-interactive.json](../../examples/rocky-interactive.json) |
 | openSUSE Leap 15.6 interactive | [opensuse-interactive.json](../../examples/opensuse-interactive.json) |
 | Ubuntu 26.04.1 interactive | [ubuntu-interactive.json](../../examples/ubuntu-interactive.json) |
@@ -74,12 +76,14 @@ The documentation-only network values are not a recommended network configuratio
 Run the matching `prepare-*` sequence ([Fedora](fedora.md#prepare-the-profile),
 [Rocky](rocky.md#prepare-the-profile), [RHEL](rhel.md#prepare-the-profile),
 [Ubuntu](ubuntu.md#prepare-the-profile) or [openSUSE](opensuse.md#prepare-the-profile)) against
-verified release inputs. Replace the whole
-value at `profiles.<name>` with the resulting `profile.json` object, rather than adding a
-`profile.json` field or replacing the manifest root. Set `selected_profile` to that exact map
-key. This replaces the fake paths, sizes, digests and memory requirement with preparation
-output. For Fedora, stage the digest-matching Kickstart under `--profiles`: the example's
-`/profiles/fedora-44/ks.cfg` corresponds to `<profiles-directory>/fedora-44/ks.cfg`.
+verified release inputs. Set `selected_profile` to the exact map key under `profiles`.
+
+- **Operator files** require [a separate assembly step](#assemble-an-operator-profile).
+  Replacing the whole profile can silently switch to interactive installation or Fedora's fixture.
+- **Interactive, keyed or Fedora fixture** modes use the entire prepared `profile.json`
+  object as the value at `profiles.<name>`. For Fedora fixture mode keep `kickstart` and
+  stage the matching file under `--profiles`. The example's `/profiles/fedora-44/ks.cfg`
+  corresponds to `<profiles-directory>/fedora-44/ks.cfg`.
 
 In the target/base form, put the prepared object at `base.json`'s `profiles.rocky`. The target's
 `profile: "rocky-9.8"` matches the object's distribution-release, whereas `rocky` is its map key.
@@ -89,6 +93,56 @@ binding with the actual operation's value when using the existing
 Offline validation composes only in memory. Revalidate your adapted inputs, then follow the
 existing [build sequence](#build-the-iso); a passing content check still proves no artifact digest, source
 reachability, build, boot or installation.
+
+## Assemble an operator profile
+
+Work in a private directory with `umask 077`. Save your adapted single-profile operator
+example as `operator.json` alongside the matching prepared `profile.json`. Review the
+embedded answer and replace all placeholders. For RHEL match the release to the prepared
+tree and review the Kickstart for that release. Leave the prepared file unchanged.
+
+Before assembly, [validate the edited example](#validate-configuration-offline) with
+`validate-config --config operator.json`. Stop on any error. This catches duplicate
+answer keys while they are still visible. Python's default JSON decoder would silently
+keep only the last value.
+
+Save this as `assemble.py`. Run `python assemble.py` to keep the embedded text, or
+`python assemble.py install.ks` (Ubuntu uses `python assemble.py user-data`) to substitute
+your own UTF-8 file ending in LF. Fedora preparation still requires `--kickstart`.
+Discard only its fixture pin here so the profile carries exactly one Kickstart choice.
+
+```python
+import json
+import sys
+from pathlib import Path
+
+manifest = json.loads(Path("operator.json").read_bytes())
+profile = json.loads(Path("profile.json").read_bytes())
+name = manifest["selected_profile"]
+old = manifest["profiles"][name]
+family = profile["distribution"]
+if family != old["distribution"] or profile["release"] != old["release"]:
+    raise SystemExit("Check the distribution and release of both inputs")
+field = "operator_user_data" if family == "ubuntu" else "operator_kickstart"
+answer = old[field]
+if len(sys.argv) > 2:
+    raise SystemExit("Supply at most one answer file")
+if len(sys.argv) == 2:
+    answer = Path(sys.argv[1]).read_bytes().decode("utf-8")
+if family == "fedora":
+    del profile["kickstart"]
+profile[field] = answer
+manifest["profiles"][name] = profile
+with open("manifest.json", "x", encoding="utf-8") as output:
+    json.dump(manifest, output, ensure_ascii=False)
+    output.write("\n")
+```
+
+Keep these files private. Check the answer and pins in the new `manifest.json`, then
+[validate it offline](#validate-configuration-offline) before building. Validation alone
+cannot confirm you chose the intended mode. Only with `failure_poweroff: true` do
+`validate-config` and `build` check Kickstart sections, quoting and conflicting hooks or
+inclusions. These checks do not establish installer correctness.
 
 ## SELinux-enforcing hosts
 
