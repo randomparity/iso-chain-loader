@@ -10796,6 +10796,23 @@ class InstalledCommandTests(unittest.TestCase):
             timeout=30,
         )
 
+    def test_project_urls(self):
+        code = (
+            "from importlib.metadata import metadata; "
+            "print(*metadata('iso-chain-loader').get_all('Project-URL', []), sep='\\n')"
+        )
+        result = self.installed("python", "-c", code)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        repository = "https://github.com/randomparity/iso-chain-loader"
+        self.assertCountEqual(
+            result.stdout.splitlines(),
+            [
+                f"Repository, {repository}",
+                f"Issues, {repository}/issues",
+                f"Changelog, {repository}/blob/main/CHANGELOG.md",
+            ],
+        )
+
     def test_validates_unattended_configuration_with_the_packaged_templates(self):
         for name in ("rocky-unattended", "rhel-unattended", "ubuntu-unattended"):
             with self.subTest(example=name):
