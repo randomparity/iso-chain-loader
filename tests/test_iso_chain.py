@@ -11230,22 +11230,26 @@ class AgentSkillTests(unittest.TestCase):
         self.assertEqual(fields["name"], "iso-chain")
         self.assertTrue(fields["description"].strip())
 
-    def test_names_every_json_command_and_both_formats(self):
+    def test_names_json_report_and_media_commands(self):
         section = self.text.partition("## Machine-readable output\n")[2].partition("\n## ")[0]
         report, _, media = section.partition(f"- `{iso_chain.MEDIA_FORMAT}`")
         self.assertIn("- `iso-chain-report-v1`", report)
         listed = set(re.findall(r"`([a-z][a-z-]*)`", report)) & self.commands
         self.assertEqual(listed, set(iso_chain.JSON_COMMANDS))
+        media = media.partition("\n- ")[0]
         emitters = {token.split()[0] for token in re.findall(r"`([a-z][a-z -]*)`", media)}
         self.assertEqual(emitters - {"format", "version"} - self.commands, set())
-        self.assertTrue(emitters & self.commands)
+        self.assertEqual(
+            emitters & self.commands, {"build", "container-build", "wizard", "inspect"}
+        )
 
     def test_named_commands_and_recipes_exist(self):
         table = self.text.partition("## Choose a task\n")[2].partition("\n## ")[0]
         rows = [line.split(" | ") for line in table.splitlines() if line.startswith("| ")]
         tokens = [token for row in rows[2:] for token in re.findall(r"`([^`]+)`", row[1])]
         named = {token.split()[0] for token in tokens if token[0].isalpha()} - {"just"}
-        self.assertEqual(len(rows) - 2, 7)
+        self.assertEqual(len(rows) - 2, 8)
+        self.assertTrue({"catalog", "export-template", "assemble", "wizard"} <= named)
         for name in named:
             with self.subTest(command=name):
                 pattern = re.sub(r"<[^>]+>", "*", name)
@@ -11255,6 +11259,62 @@ class AgentSkillTests(unittest.TestCase):
         used = set(re.findall(r"`just ([a-z][a-z-]*)", self.text))
         self.assertTrue(used)
         self.assertEqual(used - recipes, set())
+
+    def test_first_build_examples(self):
+        guide = (REPOSITORY / "docs/guides/first-build.md").read_text().replace("\\\n", "")
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        prepared = root / "rocky-prepared"
+        prepared.mkdir()
+        profile = rocky_profile()
+        profile["kernel"]["sha256"] = "1" * 64
+        (prepared / "profile.json").write_text(json.dumps(profile))
+        answer = "text\n# edited answer\n"
+        versions = {}
+        commands = []
+        for line in re.findall(r"^iso-chain (.+)$", guide, re.MULTILINE):
+            args = shlex.split(line.partition(">")[0])
+            command = iso_chain.parser().parse_args(args).command
+            commands.append(command)
+            if command not in {"catalog", "export-template", "validate-config", "assemble"}:
+                continue
+            if command == "assemble" and "--answer" in args:
+                (root / "operator/operator.ks").write_text(answer)
+            result = subprocess.run(
+                [sys.executable, REPOSITORY / "scripts/iso_chain.py", *args],
+                cwd=root,
+                capture_output=True,
+                timeout=10,
+                check=True,
+            )
+            if command in {"catalog", "assemble"}:
+                versions[json.loads(result.stdout)["version"]] = command
+        self.assertEqual(commands.count("validate-config"), 2)
+        self.assertTrue(
+            {"wizard", "build", "container-build", "validate-external-source"} <= set(commands)
+        )
+        self.assertEqual(set(versions), {"iso-chain-catalog-v1", "iso-chain-assemble-v1"})
+        for version, command in versions.items():
+            flags = "--format json" if command == "catalog" else "--json"
+            self.assertIn(f"- `{version}`", self.text)
+            self.assertIn(f"`{command} {flags}`", self.text)
+
+        responses = re.findall(r"```text\n(rocky\n.*?)```", guide, re.DOTALL)
+        for mode, inputs in zip(("interactive", "operator"), responses, strict=True):
+            result = subprocess.run(
+                [sys.executable, REPOSITORY / "scripts/iso_chain.py", "wizard"],
+                cwd=root,
+                input=inputs.encode() + b"\n",
+                capture_output=True,
+                timeout=10,
+                check=True,
+            )
+            self.assertEqual(result.stdout, b"")
+            manifest = (root / f"{mode}.json").read_bytes()
+            self.assertEqual(manifest, (root / f"guided-{mode}.json").read_bytes())
+            expected = (
+                profile if mode == "interactive" else dict(profile, operator_kickstart=answer)
+            )
+            self.assertEqual(json.loads(manifest)["profiles"], {"rocky": expected})
 
     def test_readme_and_agents_reference_the_skill(self):
         for document in ("README.md", "AGENTS.md"):

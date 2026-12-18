@@ -33,6 +33,7 @@ bind every task.
 
 | Task | Commands | Guide | Host and target boundary |
 | --- | --- | --- | --- |
+| First single-profile manifest | `catalog`, `export-template`, `validate-config`, `assemble` (reserve `wizard` for humans) | [First build](../../../docs/guides/first-build.md) | Start offline. Require verified preparation, explicit network and source settings and a separate answer only in operator mode. Stop before building unless authorized. |
 | Build launcher media | `prepare-initramfs` or `container-prepare-initramfs`, `prepare-<distribution>-source`, then `build` or `container-build` | [Building media](../../../docs/guides/building-media.md#build-the-iso) and the distribution guide's [Prepare the profile](../../../docs/guides/fedora.md#prepare-the-profile) | `prepare-initramfs` needs a ppc64le Linux host. Elsewhere run `just build-initramfs-image` then `container-prepare-initramfs`; macOS arm64 with Docker Desktop is the verified host, and Linux emulation is unverified ([section](../../../docs/guides/building-media.md#building-the-launcher-initramfs-on-macos)). `build` needs GRUB and `xorriso`; on macOS run `just build-image` then `container-build` ([section](../../../docs/guides/building-media.md#building-the-launcher-iso-on-macos)). |
 | Check a manifest offline | `validate-config` | [Validate configuration offline](../../../docs/guides/building-media.md#validate-configuration-offline) | Any development host; no artifacts, network or build. |
 | Check an existing source | `validate-external-source`; `serve-source` for a local tree | [Validate source pins](../../../docs/guides/sources.md#validate-source-pins) | Any development host with access to the source. It downloads pinned files; it proves no install. |
@@ -47,8 +48,7 @@ sources follow the [operator runbook](../../../docs/ftp-operator-runbook.md).
 
 ## Machine-readable output
 
-Three JSON contracts exist. Dispatch on the discriminator field, never on stdout position or
-prose.
+Dispatch on the discriminator field, never on stdout position or prose.
 
 - `iso-chain-report-v1`, keyed by `version`: printed when `--json` is given to
   `validate-config`, `verify-log`, `verify-launcher-log`, `verify-pcap`,
@@ -59,11 +59,17 @@ prose.
   `install-rocky`, `install-ubuntu` or `validate-external-source`. See
   [JSON reports](../../../docs/guides/verification.md#json-reports-for-validation-and-verification)
   and [ADR 0030](../../../docs/adr/0030-report-validation-as-json.md).
-- `iso-chain-media-v1`, keyed by `format` (it has no `version` field): printed by `build` and
-  `container-build` for one-profile media, and by `inspect --result` for unbound one-profile
-  media. A multi-profile build prints no result. See
+- `iso-chain-media-v1`, keyed by `format` (it has no `version` field): printed by `build`,
+  `container-build` for one-profile media, by a confirmed one-profile `wizard` build,
+  and by `inspect --result` for unbound one-profile media.
+  A multi-profile build prints no result. See
   [Target-bound media](../../../docs/guides/target-bound-media.md) and
   [ADR 0015](../../../docs/adr/0015-emit-a-target-bound-producer-result.md).
+- `iso-chain-catalog-v1`, keyed by `version`, comes from `catalog --format json`.
+  Use its choices for selection. `export-template` writes files.
+- `iso-chain-assemble-v1`, keyed by `version`, comes from `assemble --json`.
+  Check exit status and `outcome` before using the saved file. See the
+  [selection and result fields](../../../README.md#support-matrix).
 - `iso-chain-describe-v1`, keyed by `version`: always printed by `describe`, which takes no
   options and reads no host state. It lists the README task chooser and prerequisite rows with
   their commands and guides; see

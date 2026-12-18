@@ -102,6 +102,9 @@ it.
 Choose a task
 -------------
 
+[Build your first ISO](docs/guides/first-build.md) starting offline with Rocky interactive
+or an operator Kickstart, then use the wizard or scripted commands with verified inputs.
+
 | Task | Start here | Inputs and result |
 | --- | --- | --- |
 | Build launcher media | [Prepare the launcher payload](docs/guides/building-media.md#building-the-launcher-initramfs-on-macos), then [prepare a source](docs/guides/fedora.md#prepare-the-profile) and [build](docs/guides/building-media.md#build-the-iso) | Manifest, matching launcher kernel/initramfs, and profile files → launcher ISO. [Container builds](docs/guides/building-media.md#building-the-launcher-iso-on-macos) supply the ISO tools on macOS. |
