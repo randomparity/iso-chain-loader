@@ -3804,6 +3804,14 @@ class DiskFirmwareLoadTests(unittest.TestCase):
         iso_chain._verify_installed_disk_boot(
             ("\x1b[0m" + self.load + "\r\nnode login: ").encode(), "node", False
         )
+        iso_chain._verify_installed_disk_boot(
+            (
+                self.load
+                + "\nmemory: guest report\n[    1.0] unrelated kernel output\nnode login: "
+            ).encode(),
+            "node",
+            False,
+        )
 
     def test_derived_requires_the_expected_login_after_disk_load(self):
         iso_chain._verify_installed_disk_boot(
@@ -7857,6 +7865,19 @@ class RockyInstallEvidenceTests(unittest.TestCase):
         self.result["boot_stop"] = "disk-firmware-load"
         self.write_result()
         self.rejects("process result")
+
+    def test_rejects_partial_launcher_records_in_both_boot_modes(self):
+        for operator in (False, True):
+            for fragment in (slice(1, 2), slice(3, 7)):
+                self.setUp()
+                if operator:
+                    self.make_operator()
+                lines = [iso_chain.DISK_FIRMWARE_LOAD, *self.install_lines[fragment]]
+                if not operator:
+                    lines.append("sys-r1 login: ")
+                self.paths["boot-console.log"].write_text("\n".join(lines))
+                with self.subTest(operator=operator, fragment=fragment):
+                    self.rejects("one disk firmware load")
 
     def test_accepts_bound_unattended_installation_evidence(self):
         self.assertEqual(

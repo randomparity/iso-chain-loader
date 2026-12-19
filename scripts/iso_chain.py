@@ -4409,13 +4409,20 @@ def _verify_installed_disk_boot(encoded: bytes, prompt_name: str, operator: bool
     handoff = DISK_FIRMWARE_LOAD
     launcher_markers = {
         "ISO_CHAIN: configuration passed",
+        "adapter-match: passed",
+        "profile: passed",
+        "disk: passed",
         "media: passed",
         "artifacts: passed",
         "kexec-load: passed",
         "kexec-exec: started",
     }
     if [line for line in lines if line.startswith("Trying to load:")] != [handoff] or any(
-        line.startswith("ISO_CHAIN: GRUB ") or line in launcher_markers for line in visible
+        line.startswith("ISO_CHAIN: GRUB ")
+        or line in launcher_markers
+        or MEMORY_EVIDENCE.fullmatch(line) is not None
+        or ("Kernel command line:" in line and "rd.systemd.unit=iso-chain.target" in line.split())
+        for line in visible
     ):
         raise ValidationError("boot console must show one disk firmware load and no launcher")
     # Stop after observing firmware load; execution may continue before QEMU stops (ADR 0054).
