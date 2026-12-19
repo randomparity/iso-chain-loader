@@ -2259,7 +2259,7 @@ class InstallerCommandLineTests(unittest.TestCase):
     def load_line(self, line, locale="C"):
         """Run the launcher's execute_kexec on line with a stub kexec that prints when called."""
         return self.launcher(
-            "kexec() { printf 'kexec called\\n'; }\nexecute_kexec \"$1\"\n",
+            "sync() { :; }\nkexec() { printf 'kexec called\\n'; }\nexecute_kexec \"$1\"\n",
             "unused=1",
             line,
             locale=locale,
