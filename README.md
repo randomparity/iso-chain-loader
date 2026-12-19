@@ -9,6 +9,12 @@ through 10.2, Rocky Linux 9.8 and Ubuntu 26.04.1 install interactively or, with 
 user in the manifest, unattended. openSUSE Leap 15.6 hands off to the linuxrc and YaST installer.
 Development runs on macOS arm64 or x86_64 Linux; the media targets ppc64le.
 
+Newly built media skips installed-disk GRUB discovery and starts the guarded Linux launcher.
+Select the installed disk in firmware or detach the ISO after installation. An attached ISO
+refuses a nonblank disk unless `overwrite_disk` explicitly permits installation
+([ADR 0054](docs/adr/0054-boot-installed-systems-directly-from-disk.md)). Historical experiment
+records describe their building commits; they do not prove this new boot path.
+
 Support matrix
 --------------
 

@@ -1,5 +1,9 @@
 # Operator installer configuration
 
+> Historical boot-selection design: optical search/menu portions are superseded by
+> [ADR 0054](../../adr/0054-boot-installed-systems-directly-from-disk.md). Installer completion
+> production remains; current proofs use direct disk load, with no operator OS-readiness claim.
+
 Status: accepted contract (2026-10-29); not implemented.
 Scope: #122, under #120. Decision: [ADR 0034](../../adr/0034-carry-operator-installer-configuration-in-the-manifest.md).
 Implementation: foundation #125; Rocky/RHEL #127; Ubuntu #128; Fedora #129; harness and

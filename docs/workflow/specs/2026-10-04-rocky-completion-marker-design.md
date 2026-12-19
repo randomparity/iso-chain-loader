@@ -1,5 +1,9 @@
 # Rocky Completion Marker Design
 
+> Historical boot-selection design: optical search/menu portions are superseded by
+> [ADR 0054](../../adr/0054-boot-installed-systems-directly-from-disk.md). Installer completion
+> production remains; current proofs use direct disk load, with no operator OS-readiness claim.
+
 Issue: #45. Decision: [ADR 0021](../../adr/0021-require-a-completion-marker-on-keyed-media.md),
 extending ADR 0018, 0019, and 0020.
 

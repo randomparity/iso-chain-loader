@@ -1,5 +1,9 @@
 # Installed-Disk Boot and Blank-Target Guard Design
 
+> Historical boot-selection design: optical search/menu portions are superseded by
+> [ADR 0054](../../adr/0054-boot-installed-systems-directly-from-disk.md). Installer completion
+> production remains; current proofs use direct disk load, with no operator OS-readiness claim.
+
 Issue: #40. Decision: [ADR 0018](../../adr/0018-boot-installed-disk-and-require-blank-target.md).
 
 ## Problem

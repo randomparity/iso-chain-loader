@@ -98,12 +98,10 @@ Kickstart, and passes `inst.ks=cdrom:LABEL=...` beside `inst.repo=`. The Kicksta
   manifest MAC, holding its address, routes, and DNS servers with IPv6 disabled, and sets the
   host name to `hostname` when the manifest has one, otherwise `lpar`;
 - in a last `%post`, after the user and keys exist, sets `iso_chain_installed=1` in
-  `/boot/grub2/grubenv` (ADR 0021), then reboots, so the ISO's `installed disk` entry boots the new
-  system. An install interrupted before that step stays on the Rocky entry, whose blank-disk guard
-  refuses the disk unless the manifest sets
-  [`overwrite_disk`](verification.md#install-over-a-disk-that-is-not-blank). A disk installed from
-  keyed Rocky media built before this marker existed needs
-  `grub2-editenv /boot/grub2/grubenv set iso_chain_installed=1` before keyed media boots it.
+  `/boot/grub2/grubenv` (ADR 0021), then reboots. Select the disk in firmware or detach the
+  ISO (ADR 0054). An attached ISO starts the launcher, whose guard refuses nonblank disks
+  unless the manifest explicitly sets
+  [`overwrite_disk`](verification.md#install-over-a-disk-that-is-not-blank).
 
 `build` refuses `root` as the login user, which stays locked. It also refuses a key starting with `-`
 and an `lpar` ending in `-` when no `hostname` is set, which the Kickstart parser and
@@ -114,9 +112,9 @@ Run these commands in the shell from [Build the ISO](building-media.md#build-the
 `umask 077` and `PRIVATE`. `install-rocky` takes the same arguments as
 [`install-fedora`](verification.md#unattended-installation-proof), with defaults of 8,192 MiB, a
 14,400-second install, and a 3,600-second boot, and requires a selected Rocky profile with login
-values. Both QEMU runs attach the ISO first in the boot order, the fresh disk, and the manifest NIC,
-each with its own capture, and pass `-no-reboot`. The first run ends when the Kickstart reboots; the
-disk digest must have changed. The second boots that disk through the ISO's `installed disk` entry
+values. Both QEMU runs attach the disk and captured manifest NIC and pass `-no-reboot`; only the first
+attaches the ISO. The first run ends when the Kickstart reboots; the
+disk digest must have changed. The second strictly boots only the indexed disk without the ISO
 and ends when the console shows `<lpar> login:` (the first label of `hostname` when set), when the
 harness stops QEMU. `result.json` records
 `boot_stop: login-prompt` in place of `boot_exit_status`, and its `disk_sha256_after` is the disk as
@@ -138,7 +136,7 @@ the verifying commit determine the Kickstart; verify a run with the commit that 
 It requires one kernel `reboot: Restarting system` line and no `reboot: Power down` in the install
 console; the launcher evidence with the derived `inst.ks=` and `inst.repo=`; HTTP
 traffic of the four pins, then only BaseOS and AppStream paths with the two optional 404s; and a
-boot console with one installed-disk handoff, no launcher, and the login prompt after it. The
+boot console with one canonical SLOF disk load, no launcher, and the login prompt after it. The
 [unattended Rocky experiment](../experiments/2026-10-02-rocky-unattended-install.md) records a
 QEMU run, including an SSH login with the injected key; it is not native PowerVM evidence.
 
@@ -155,8 +153,8 @@ Every profile in the manifest must then carry an operator file, and the manifest
 launcher hands off as it does for the derived Kickstart. The composition is a fixed `%pre` blank-disk
 guard (exactly one non-optical disk, zero first and last MiB), your text unchanged, then a last
 `%post` that sets `iso_chain_installed=1` in `/boot/grub2/grubenv`; the file may not exceed 1 MiB
-once composed. The ISO's menu then boots only a marked disk, unless the manifest sets
-[`overwrite_disk`](verification.md#install-over-a-disk-that-is-not-blank). With `failure_poweroff: true` the
+once composed. The marker remains an installer output. Boot the installed system from its disk, selected
+in firmware or with the ISO detached (ADR 0054). With `failure_poweroff: true` the
 composition also ends with the fixed `cmdline` and
 `%onerror` failure block. The guard starts a watcher for failures that block misses.
 With the flag, `build` and `validate-config` also check section names, `%end` and command quoting and
@@ -170,7 +168,7 @@ manifest source. The manifest and composed file carry the text
 in the clear, so keep both private.
 Check the manifest with [`validate-config`](building-media.md#validate-configuration-offline);
 the [operator example](../../examples/rocky-operator.json) is a synthetic starting point.
-[Install evidence for operator media](verification.md#operator-file-media) stops at the installed-disk handoff.
+[Install evidence for operator media](verification.md#operator-file-media) stops at disk firmware load, proving no OS readiness.
 
 ## Proof status
 

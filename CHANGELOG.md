@@ -35,8 +35,16 @@ The first version.
   on every profile, extending the existing `root` refusal.
 - With `failure_poweroff`, manifest validation rejects operator Kickstart with a missing `%end`,
   unknown top-level section or unbalanced command quote on Fedora, Rocky and RHEL.
-- GRUB prints `ISO_CHAIN: GRUB searching <path>` before each installed-disk search, with the
-  full candidate `grubenv` path.
+- Newly built optical media offers only launcher profiles, with no installed-disk search or
+  automatic disk menu. Select the disk in firmware or detach the ISO after installation
+  ([ADR 0054](docs/adr/0054-boot-installed-systems-directly-from-disk.md)).
+- Generic unattended install proofs detach the ISO for phase two and boot one explicitly
+  indexed disk with strict firmware boot selection, retaining the captured NIC. Operator
+  media now record `boot_stop: disk-firmware-load` and `disk-firmware-load: passed`, proving
+  SLOF firmware load only and omitting `installation: passed`; derived media still require
+  the manifest host's login prompt.
+  Firmware-load and login witnesses reject guest-service-only messages and mixed launcher
+  transcripts. Verify earlier evidence with its building commit.
 - Add the installable `iso-chain-loader` distribution with the `iso-chain` command. It carries the
   installer templates and launcher assets.
 - Add `--version` to print `iso-chain VERSION` and exit 0 from a checkout or installed wheel.
@@ -52,6 +60,6 @@ The first version.
   so every boot from the ISO starts the installer, and the launcher and the rendered Rocky, RHEL and
   Ubuntu guards skip the zero first and last MiB check. It destroys the disk's contents and is not
   secure erasure. `install-rocky`, `install-ubuntu` and `install-fedora` with operator
-  configuration refuse such media with exit status 2. Media without the field are unchanged.
+  configuration retain their refusal of such media with exit status 2.
 - `describe` lists the tools for checking the installed host name on Fedora and openSUSE and
   links to the verification steps.

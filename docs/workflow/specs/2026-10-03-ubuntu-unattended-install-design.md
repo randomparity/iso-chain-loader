@@ -1,5 +1,9 @@
 # Ubuntu Unattended Install Design
 
+> Historical boot-selection design: optical search/menu portions are superseded by
+> [ADR 0054](../../adr/0054-boot-installed-systems-directly-from-disk.md). Installer completion
+> production remains; current proofs use direct disk load, with no operator OS-readiness claim.
+
 Issue: #24. Decision: [ADR 0020](../../adr/0020-install-ubuntu-unattended-from-iso-carried-user-data.md).
 Reuses ADR 0017 (login values), ADR 0018 (installed-disk menu and launcher disk guard), and the
 ADR 0019 harness and evidence shape.

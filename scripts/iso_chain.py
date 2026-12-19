@@ -162,6 +162,18 @@ MEMORY_EVIDENCE = re.compile(
     r"memory: passed memtotal_mib=([0-9]+) memavailable_mib=([0-9]+) "
     r"run_available_bytes=([0-9]+)"
 )
+# Match launcher-owned refusal records without rejecting arbitrary guest diagnostics.
+LAUNCHER_FAILURE_EVIDENCE = re.compile(
+    r"(?:(?:configuration|adapter-match|network|memory|disk|launcher|"
+    r"installer-command-line|kexec-load|kexec-unload|memory-read|profile-memory|"
+    r"available-memory|run-space(?:-check)?|disk-(?:settle|blank)|"
+    r"media(?:-unmount|-label)?|meta-data|"
+    r"(?:kernel|initramfs|treeinfo|repomd|kickstart|user-data)-"
+    r"(?:file|size|digest(?:-read)?|publish)|"
+    r"(?:kernel|initramfs|treeinfo|repomd)-http|(?:kickstart|user-data)-media): failed|"
+    r"disk-controller: failed unbound=[0-9]+|disk-count: failed count=[0-9]+|"
+    r"kexec-exec: (?:returned|failed))"
+)
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 # ADR 0043: the wheel carries assets/ beside this file; a checkout keeps it beside scripts/.
 PACKAGED_ASSETS = Path(__file__).resolve().parent / "assets"
@@ -216,15 +228,16 @@ OPERATOR_FIELDS = {"ubuntu": "operator_user_data"} | dict.fromkeys(
     ("fedora", "rocky", "rhel"), "operator_kickstart"
 )
 OPERATOR_REFUSED = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029\ufffe\uffff]")
-# ADR 0034: operator media cannot promise a login prompt, so the boot phase stops at the handoff
-# that COMPLETION_MENU prints only once the completion marker is set.
-OPERATOR_BOOT_STOP = (b"ISO_CHAIN: GRUB installed-disk handoff", "installed-disk-handoff")
+# ADR 0054: one indexed virtio disk at PCI slot 3, with no ISO attached. SLOF's same-line
+# state-valid witness proves firmware load, before go executes; it proves no OS readiness.
+DISK_FIRMWARE_LOAD = "Trying to load:  from: /pci@800000020000000/scsi@3 ...   Successfully loaded"
+OPERATOR_BOOT_STOP = (DISK_FIRMWARE_LOAD.encode(), "disk-firmware-load")
 
 # Distributions whose build stages operator configuration; each lands in its own change (#120).
 OPERATOR_STAGED_DISTRIBUTIONS: frozenset[str] = frozenset({"fedora", "rocky", "rhel", "ubuntu"})
 OPERATOR_KICKSTART_MARKER = (
     "%post --erroronfail --interpreter=/bin/sh\n"
-    "# ADR 0021, ADR 0034: a finished install's last change; the menu boots only a marked disk.\n"
+    "# ADR 0021, ADR 0034, ADR 0054: retain the final installer completion marker.\n"
     "set -eu\n"
     "grub2-editenv /boot/grub2/grubenv set iso_chain_installed=1\n"
     "%end\n"
@@ -2032,49 +2045,6 @@ def _volume_id(digest: str) -> str:
     return "ISO_CHAIN_" + digest[:16].upper()
 
 
-# powerpc-ieee1275 GRUB has no chainloader, so an installed disk boots through its own grub.cfg.
-# grubenv marks an installed GRUB directory; the launcher ISO carries none (ADR 0018). The
-# builder GRUB's btrfs.mod resolves paths in the default subvolume, as openSUSE's snapper
-# layout needs, when btrfs_relative_path is y (ADR 0024).
-INSTALLED_DISK_MENU = """\
-set btrfs_relative_path=y
-for iso_chain_directory in /grub2 /boot/grub2 /grub /boot/grub; do
-    if [ -z "$iso_chain_disk" ]; then
-        echo "ISO_CHAIN: GRUB searching $iso_chain_directory/grubenv"
-        if search --no-floppy --file --set=iso_chain_disk $iso_chain_directory/grubenv; then
-            set iso_chain_config=$iso_chain_directory/grub.cfg
-        fi
-    fi
-done
-if [ -n "$iso_chain_disk" ]; then
-    set default=installed_disk
-    menuentry 'installed disk' --id installed_disk {
-        echo 'ISO_CHAIN: GRUB installed-disk handoff'
-        configfile ($iso_chain_disk)$iso_chain_config
-    }
-fi
-"""
-
-
-# An unattended install creates grubenv before its user exists; the rendered Kickstart's last %post
-# or the user data's late command then sets this marker, so an interrupted keyed install never
-# becomes the default (ADR 0020, ADR 0021).
-COMPLETION_MENU = INSTALLED_DISK_MENU.replace(
-    "            set iso_chain_config=$iso_chain_directory/grub.cfg\n",
-    "            set iso_chain_config=$iso_chain_directory/grub.cfg\n"
-    "            set iso_chain_env=$iso_chain_directory/grubenv\n",
-).replace(
-    "done\n",
-    "done\n"
-    'if [ -n "$iso_chain_disk" ]; then\n'
-    "    load_env --file ($iso_chain_disk)$iso_chain_env iso_chain_installed\n"
-    '    if [ "$iso_chain_installed" != 1 ]; then\n'
-    "        unset iso_chain_disk\n"
-    "    fi\n"
-    "fi\n",
-)
-
-
 def _operator_mode(manifest: Manifest) -> bool:
     """Return whether the manifest carries operator installer configuration (ADR 0034)."""
     return any(profile.operator_text is not None for _, profile in manifest.profiles)
@@ -2096,12 +2066,7 @@ def _grub_config(manifest: Manifest, digest: str) -> str:
             "}\n"
         )
     header = f'set timeout=5\nset default="{manifest.selected_profile}"\n'
-    keyed = manifest.login_user is not None or _operator_mode(manifest)
-    menu = COMPLETION_MENU if keyed else INSTALLED_DISK_MENU
-    # ADR 0045: with the opt-in every boot from the ISO starts the selected installer.
-    if manifest.overwrite_disk:
-        menu = ""
-    return header + "".join(variables) + menu + "".join(entries)
+    return header + "".join(variables) + "".join(entries)
 
 
 def _stage_profile_artifacts(manifest: Manifest, profiles: Path, stage: Path) -> None:
@@ -3269,7 +3234,16 @@ def install_qemu_commands(
         "scsi-cd,drive=cdrom,bootindex=1",
         *_qemu_network(manifest, capture_fifo),
     ]
-    boot = common + ["-boot", "c", "-drive", disk_drive, "-nic", "none"]
+    boot = common + [
+        "-boot",
+        "strict=on",
+        "-drive",
+        f"file={disk_value},format=qcow2,if=none,id=installed",
+        "-device",
+        "virtio-blk-pci,drive=installed,bootindex=1,addr=0x3",
+        "-nic",
+        "none",
+    ]
     return install, boot
 
 
@@ -3551,12 +3525,12 @@ def install_fedora(args: argparse.Namespace) -> None:
 
 
 def install_rocky(args: argparse.Namespace) -> None:
-    """Install unattended Rocky in QEMU, then boot the disk with the ISO attached (ADR 0019)."""
+    """Install unattended Rocky in QEMU, then boot directly from disk (ADR 0054)."""
     _install_unattended(args, "rocky", load_manifest(args.config)[0])
 
 
 def install_ubuntu(args: argparse.Namespace) -> None:
-    """Install unattended Ubuntu in QEMU, then boot the disk with the ISO attached (ADR 0020)."""
+    """Install unattended Ubuntu in QEMU, then boot directly from disk (ADR 0054)."""
     _install_unattended(args, "ubuntu", load_manifest(args.config)[0])
 
 
@@ -3571,8 +3545,8 @@ def _install_unattended(args: argparse.Namespace, distribution: str, manifest: M
         )
     if manifest.overwrite_disk:
         raise ValidationError(
-            f"install-{distribution} refuses overwrite_disk media: its boot phase keeps the ISO "
-            "attached and would reinstall; detach the ISO to boot the installed disk (ADR 0045)"
+            f"install-{distribution} refuses overwrite_disk media; use guarded fresh-install media "
+            "for this two-phase installation proof (ADR 0045, ADR 0054)"
         )
     run = _install_run(args, 2)
     with tempfile.TemporaryDirectory(prefix=".iso-chain-install-", dir=run.parent) as temporary:
@@ -3585,9 +3559,10 @@ def _install_unattended(args: argparse.Namespace, distribution: str, manifest: M
         phases = {}
         for phase in ("install", "boot"):
             fifo = root / f"{phase}-capture.pipe"
-            command = install_qemu_commands(run.iso, disk, manifest, fifo, run.memory)[0]
-            # -no-reboot turns the installer's reboot into QEMU's exit; the boot phase restarts
-            # with the same ISO, disk, and NIC, as firmware would after a reset.
+            install, boot = install_qemu_commands(run.iso, disk, manifest, fifo, run.memory)
+            # Only the disk is bootable in phase two; retain its NIC for captured traffic.
+            command = install if phase == "install" else boot[:-2] + _qemu_network(manifest, fifo)
+            # -no-reboot turns the installer's reboot into QEMU's exit.
             phases[phase] = (command + ["-no-reboot"], staged / f"{phase}-console.log", fifo)
         command, log, fifo = phases["install"]
         install_status = _run_qemu_phase(
@@ -4439,15 +4414,32 @@ def _verify_installer_reboot(encoded: bytes) -> None:
 
 
 def _verify_installed_disk_boot(encoded: bytes, prompt_name: str, operator: bool) -> None:
-    lines = _visible_lines(encoded)
-    handoff = "ISO_CHAIN: GRUB installed-disk handoff"
-    if (
-        lines.count(handoff) != 1
-        or "ISO_CHAIN: GRUB optical handoff" in lines
-        or "ISO_CHAIN: configuration passed" in lines
+    lines = [
+        ANSI_ESCAPE.sub("", line).strip() for line in encoded.decode(errors="replace").splitlines()
+    ]
+    visible = [SERVICE_PREFIX.sub("", line, count=1) for line in lines]
+    handoff = DISK_FIRMWARE_LOAD
+    launcher_markers = {
+        "ISO_CHAIN: configuration passed",
+        "adapter-match: passed",
+        "profile: passed",
+        "disk: passed",
+        "media: passed",
+        "artifacts: passed",
+        "kexec-load: passed",
+        "kexec-exec: started",
+    }
+    if [line for line in lines if line.startswith("Trying to load:")] != [handoff] or any(
+        line.startswith("ISO_CHAIN: GRUB ")
+        or line in launcher_markers
+        or LAUNCHER_FAILURE_EVIDENCE.fullmatch(line) is not None
+        or FAILURE_MARKER.search(line) is not None
+        or MEMORY_EVIDENCE.fullmatch(line) is not None
+        or ("Kernel command line:" in line and "rd.systemd.unit=iso-chain.target" in line.split())
+        for line in visible
     ):
-        raise ValidationError("boot console must show one installed-disk handoff and no launcher")
-    # Operator media stops at the handoff and proves no login (ADR 0034).
+        raise ValidationError("boot console must show one disk firmware load and no launcher")
+    # Stop after observing firmware load; execution may continue before QEMU stops (ADR 0054).
     if operator:
         return
     # The kernel may print on the prompt's line before the harness stops QEMU.
@@ -4498,10 +4490,10 @@ def _verify_unattended_install(args: argparse.Namespace, distribution: str) -> t
         "ftp-evidence: passed"
         if urlsplit(manifest.source).scheme == "ftp"
         else "http-evidence: passed",
-        "installation: passed",
+        *(("installation: passed",) if not operator else ()),
         "reboot: passed",
         "disk-mutation: passed",
-        "installed-disk-handoff: passed" if operator else "installed-disk-boot: passed",
+        "disk-firmware-load: passed" if operator else "installed-disk-boot: passed",
         f"install-{install_network}",
         f"boot-{boot_network}",
         "same-run: operator-reviewed",
@@ -5715,7 +5707,7 @@ def parser(*, json_errors: bool = False) -> argparse.ArgumentParser:
             "ISO or NIC and requires the installed-boot marker. Performs installer network\n"
             "I/O. Writes a new directory with disk.qcow2, console logs, install.pcap, and\n"
             "result.json; no stdout result. Operator media instead follows install-rocky's\n"
-            "two-phase flow, also writing boot.pcap, and stops at the installed-disk handoff."
+            "two-phase flow, also writing boot.pcap, and stops at the disk firmware load."
         ),
         epilog=(
             "Example:\n"
@@ -5725,12 +5717,12 @@ def parser(*, json_errors: bool = False) -> argparse.ArgumentParser:
     )
     rocky_install = commands.add_parser(
         "install-rocky",
-        help="Install keyed Rocky in QEMU and boot through the launcher menu",
+        help="Install keyed Rocky in QEMU and boot directly from disk",
         description=(
             "Requires qemu-system-ppc64 and qemu-img, a selected Rocky profile, and\n"
             "manifest login_user/ssh_authorized_keys, or operator configuration. Installs\n"
-            "into a fresh qcow2 disk, then boots with ISO and NIC attached until the login\n"
-            "prompt, or until the installed-disk handoff for operator media. Performs\n"
+            "into a fresh qcow2 disk, then boots without the ISO, with a captured NIC, until the login\n"
+            "prompt, or until the disk firmware load for operator media. Performs\n"
             "installer network I/O. Writes a new directory with disk.qcow2, console logs,\n"
             "install.pcap, boot.pcap, and result.json; no stdout result."
         ),
@@ -5742,12 +5734,12 @@ def parser(*, json_errors: bool = False) -> argparse.ArgumentParser:
     )
     ubuntu_install = commands.add_parser(
         "install-ubuntu",
-        help="Install keyed Ubuntu in QEMU and boot through the launcher menu",
+        help="Install keyed Ubuntu in QEMU and boot directly from disk",
         description=(
             "Requires qemu-system-ppc64 and qemu-img, a selected Ubuntu profile, and\n"
             "manifest login_user/ssh_authorized_keys, or operator configuration. Installs\n"
-            "into a fresh qcow2 disk, then boots with ISO and NIC attached until the login\n"
-            "prompt, or until the installed-disk handoff for operator media. Performs\n"
+            "into a fresh qcow2 disk, then boots without the ISO, with a captured NIC, until the login\n"
+            "prompt, or until the disk firmware load for operator media. Performs\n"
             "installer network I/O. Writes a new directory with disk.qcow2, console logs,\n"
             "install.pcap, boot.pcap, and result.json; no stdout result."
         ),
@@ -5875,7 +5867,7 @@ def parser(*, json_errors: bool = False) -> argparse.ArgumentParser:
             "Requires tcpdump; prints pass lines. Uses temporary scratch files, no network\n"
             "I/O or persistent outputs. --config must be canonical JSON. Give --kickstart,\n"
             "the carried file, for derived media; give --boot-pcap instead for operator media,\n"
-            "whose boot phase ends at the installed-disk handoff and needs no login prompt."
+            "whose boot phase ends at the disk firmware load and needs no login prompt."
         ),
         epilog=(
             "Example:\n"
@@ -5889,15 +5881,15 @@ def parser(*, json_errors: bool = False) -> argparse.ArgumentParser:
     )
     rocky_evidence = commands.add_parser(
         "verify-rocky-install-evidence",
-        help="Verify unattended Rocky installation and menu-boot evidence",
+        help="Verify unattended Rocky installation and direct-disk boot evidence",
         description=(
             "Verify canonical same-run record digests, unattended install, installed login\n"
-            "prompt through the ISO menu, HTTP access or FTP transfers, both captures,\n"
+            "prompt after direct disk firmware load, HTTP access or FTP transfers, both captures,\n"
             "result.json, and\n"
             "changed disk hashes. Requires tcpdump; prints pass lines. Uses temporary\n"
             "scratch files, no network I/O or persistent outputs. Requires canonical\n"
             "--config with Rocky login values, or operator configuration, whose boot phase\n"
-            "ends at the installed-disk handoff and needs no login prompt."
+            "ends at the disk firmware load and needs no login prompt."
         ),
         epilog=(
             "Example:\n"
@@ -5911,15 +5903,15 @@ def parser(*, json_errors: bool = False) -> argparse.ArgumentParser:
     )
     ubuntu_evidence = commands.add_parser(
         "verify-ubuntu-install-evidence",
-        help="Verify unattended Ubuntu installation and menu-boot evidence",
+        help="Verify unattended Ubuntu installation and direct-disk boot evidence",
         description=(
             "Verify canonical same-run record digests, unattended install, installed login\n"
-            "prompt through the ISO menu, HTTP access or FTP transfers, both captures,\n"
+            "prompt after direct disk firmware load, HTTP access or FTP transfers, both captures,\n"
             "result.json, and\n"
             "changed disk hashes. Requires tcpdump; prints pass lines. Uses temporary\n"
             "scratch files, no network I/O or persistent outputs. Requires canonical\n"
             "--config with Ubuntu login values, or operator configuration, whose boot phase\n"
-            "ends at the installed-disk handoff and needs no login prompt."
+            "ends at the disk firmware load and needs no login prompt."
         ),
         epilog=(
             "Example:\n"

@@ -7,6 +7,11 @@ Accepted
 > **Administrative access decided** (2026-10-04): the login user's lack of administrative access,
 > recorded in the Consequences below, is
 > [0023](0023-grant-the-login-user-no-administrative-access.md)'s decision for both profiles.
+>
+> **Boot selection and two-phase harness superseded by [ADR 0054](0054-boot-installed-systems-directly-from-disk.md)**
+> (2026-12-19): phase two boots the disk without the ISO. New optical media runs only the
+> guarded launcher; select the disk in firmware or detach the ISO for installed boot.
+> Installer content, completion production and other decisions remain.
 
 ## Context
 
