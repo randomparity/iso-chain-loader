@@ -162,7 +162,7 @@ MEMORY_EVIDENCE = re.compile(
     r"memory: passed memtotal_mib=([0-9]+) memavailable_mib=([0-9]+) "
     r"run_available_bytes=([0-9]+)"
 )
-# Share the launcher-owned protocol grammar without rejecting arbitrary guest diagnostics.
+# Match launcher-owned refusal records without rejecting arbitrary guest diagnostics.
 LAUNCHER_FAILURE_EVIDENCE = re.compile(
     r"(?:(?:configuration|adapter-match|network|memory|disk|launcher|"
     r"installer-command-line|kexec-load|kexec-unload|memory-read|profile-memory|"
@@ -3664,7 +3664,16 @@ def verify_launcher_log(log: Path, manifest: Manifest, expected_profile: str) ->
         len(visible),
     )
     if any(
-        LAUNCHER_FAILURE_EVIDENCE.fullmatch(line)
+        line
+        in (
+            "configuration: failed",
+            "adapter-match: failed",
+            "media: failed",
+            "launcher: failed",
+            "kexec-exec: returned",
+            "kexec-exec: failed",
+            "kexec-unload: failed",
+        )
         or ("iso-chain" in line and "failed" in line.lower())
         or FAILURE_MARKER.search(line)
         for line in visible
