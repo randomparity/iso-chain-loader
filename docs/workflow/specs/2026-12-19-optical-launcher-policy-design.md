@@ -52,3 +52,6 @@ menu injection and network witness substitution must fail the focused tests. Exi
 launcher harness covers controller/count/blank and overwrite guards. Real QEMU arms use
 fresh private files and pinned images; record exact tested commit and limits. just check
 provides final integrated verification; no native proof is inferred.
+
+Operator evidence omits `installation: passed`: retain `reboot: passed`, disk mutation and
+`disk-firmware-load: passed`; only derived media proving installed login claims installation.

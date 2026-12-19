@@ -74,3 +74,6 @@ iterating route and exact-head deep reviewer, followed by security assessment an
 One final local suite, green exact-head CI, verified publication and author MERGE-READY
 handshake complete delivery. Root owns merge, follow-up filing and branch/worktree cleanup.
 Deferrals: none beyond the charter's owned exclusions.
+
+Operator evidence omits `installation: passed`: retain `reboot: passed`, disk mutation and
+`disk-firmware-load: passed`; only derived media proving installed login claims installation.

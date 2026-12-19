@@ -7294,6 +7294,7 @@ class FedoraInstallEvidenceTests(unittest.TestCase):
         self.make_operator()
         lines = self.verify()
         self.assertIn("disk-firmware-load: passed", lines)
+        self.assertNotIn("installation: passed", lines)
         self.assertNotIn("disk-only-boot: passed", lines)
 
     def test_operator_media_requires_the_handoff_result_and_one_handoff(self):
@@ -7805,7 +7806,8 @@ class RockyInstallEvidenceTests(unittest.TestCase):
     def test_accepts_operator_media_without_login_values_or_a_login_prompt(self):
         self.make_operator()
         lines = self.verify()
-        self.assertEqual(lines[7], "disk-firmware-load: passed")
+        self.assertNotIn("installation: passed", lines)
+        self.assertEqual(lines[6], "disk-firmware-load: passed")
 
     def test_operator_media_keeps_the_handoff_reboot_and_result_requirements(self):
         self.make_operator()
@@ -8129,7 +8131,8 @@ class UbuntuInstallEvidenceTests(unittest.TestCase):
         self.make_operator()
         lines = self.verify()
         self.assertEqual(lines[1], "user-data: passed")
-        self.assertEqual(lines[7], "disk-firmware-load: passed")
+        self.assertNotIn("installation: passed", lines)
+        self.assertEqual(lines[6], "disk-firmware-load: passed")
 
     def test_operator_media_keeps_the_autoinstall_marker_and_the_handoff(self):
         self.make_operator()

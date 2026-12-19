@@ -4410,7 +4410,7 @@ def _verify_installed_disk_boot(encoded: bytes, prompt_name: str, operator: bool
         or "ISO_CHAIN: configuration passed" in lines
     ):
         raise ValidationError("boot console must show one disk firmware load and no launcher")
-    # Operator media stops before firmware go and proves no OS readiness (ADR 0054).
+    # Stop after observing firmware load; execution may continue before QEMU stops (ADR 0054).
     if operator:
         return
     # The kernel may print on the prompt's line before the harness stops QEMU.
@@ -4461,7 +4461,7 @@ def _verify_unattended_install(args: argparse.Namespace, distribution: str) -> t
         "ftp-evidence: passed"
         if urlsplit(manifest.source).scheme == "ftp"
         else "http-evidence: passed",
-        "installation: passed",
+        *(("installation: passed",) if not operator else ()),
         "reboot: passed",
         "disk-mutation: passed",
         "disk-firmware-load: passed" if operator else "installed-disk-boot: passed",

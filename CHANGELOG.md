@@ -41,7 +41,8 @@ The first version.
 - Generic unattended install proofs detach the ISO for phase two and boot one explicitly
   indexed disk with strict firmware boot selection, retaining the captured NIC. Operator
   media now record `boot_stop: disk-firmware-load` and `disk-firmware-load: passed`, proving
-  SLOF firmware load only; derived media still require the manifest host's login prompt.
+  SLOF firmware load only and omitting `installation: passed`; derived media still require
+  the manifest host's login prompt.
   Verify earlier evidence with its building commit.
 - Add the installable `iso-chain-loader` distribution with the `iso-chain` command. It carries the
   installer templates and launcher assets.

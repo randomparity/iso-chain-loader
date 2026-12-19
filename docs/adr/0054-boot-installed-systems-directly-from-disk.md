@@ -40,3 +40,6 @@ Historical evidence must be verified with its building commit.
 An attached ISO starts Linux again and ordinary nonblank disks are refused. Firmware boot
 selection belongs to the operator/orchestration project. No native latency or CAS replay
 claim follows from QEMU. A successful SLOF load does not prove successful execution or login.
+
+Operator evidence omits `installation: passed`: retain `reboot: passed`, disk mutation and
+`disk-firmware-load: passed`; only derived media proving installed login claims installation.
