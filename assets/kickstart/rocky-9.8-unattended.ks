@@ -47,7 +47,7 @@ EOF
 %end
 
 %post --erroronfail --interpreter=/bin/sh
-# ADR 0021: the last change of a finished install; the menu boots only a marked disk.
+# ADR 0021, ADR 0054: retain the final installer completion marker.
 set -eu
 grub2-editenv /boot/grub2/grubenv set iso_chain_installed=1
 %end

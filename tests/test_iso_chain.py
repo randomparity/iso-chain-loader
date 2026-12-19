@@ -2609,7 +2609,7 @@ class BuildTests(unittest.TestCase):
             config = (stage / "boot/grub/grub.cfg").read_text()
             self.assertIn(f" iso_chain.profile_user_data_size={len(rendered)} ", config)
             self.assertIn(f" iso_chain.profile_user_data_sha256={sha256} ", config)
-            self.assertIn("load_env --file", config)
+            self.assertNotIn("load_env", config)
             Path(command[4]).write_bytes(b"iso")
 
         with mock.patch("scripts.iso_chain.subprocess.run", side_effect=fake_run) as run:
@@ -2648,7 +2648,7 @@ class BuildTests(unittest.TestCase):
             self.assertFalse((stage / "profiles").exists())
             config = (stage / "boot/grub/grub.cfg").read_text()
             self.assertNotIn("PRIVATE_OPERATOR_CANARY", config)
-            self.assertIn(iso_chain.COMPLETION_MENU, config)
+            self.assertNotIn("grubenv", config)
             self.assertIn(f" iso_chain.profile_user_data_size={len(composed)} ", config)
             self.assertIn(f" iso_chain.profile_user_data_sha256={sha256} ", config)
             Path(command[4]).write_bytes(b"iso")
@@ -2828,7 +2828,7 @@ class BuildTests(unittest.TestCase):
                 self.assertIn(text.encode(), staged)
                 config = (stage / "boot/grub/grub.cfg").read_text()
                 self.assertNotIn("PRIVATE_OPERATOR_CANARY", config)
-                self.assertIn(iso_chain.COMPLETION_MENU, config)
+                self.assertNotIn("grubenv", config)
                 Path(command[4]).write_bytes(b"iso")
 
             with self.subTest(profile=name):
@@ -3269,10 +3269,8 @@ class BuildTests(unittest.TestCase):
         manifest, _, digest = iso_chain.load_manifest_bytes(json.dumps(manifest_data()).encode())
         config = iso_chain._grub_config(manifest, digest)
         entries = re.findall(r"^ *menuentry .*?^ *}$", config, re.MULTILINE | re.DOTALL)
-        self.assertEqual(len(entries), len(manifest.profiles) + 1)
-        installed, *profile_entries = entries
-        self.assertIn("--id installed_disk", installed)
-        self.assertLess(len(installed.encode()), 1024)
+        self.assertEqual(len(entries), len(manifest.profiles))
+        profile_entries = entries
         for index, ((profile, _), entry) in enumerate(zip(manifest.profiles, profile_entries)):
             with self.subTest(profile=profile):
                 arguments = " ".join(iso_chain._kernel_arguments(manifest, digest, profile))
@@ -3281,165 +3279,65 @@ class BuildTests(unittest.TestCase):
                 self.assertNotIn("iso_chain.", entry)
                 self.assertLess(len(entry.encode()), 1024)
 
-    def test_menu_announces_only_attempted_grubenv_searches(self):
-        paths = [f"{d}/grubenv" for d in ("/grub2", "/boot/grub2", "/grub", "/boot/grub")]
-        for data in (
-            manifest_data(),
-            rocky_manifest_data(ssh_authorized_keys=[KEY], login_user="core"),
-        ):
-            manifest, _, digest = iso_chain.load_manifest_bytes(json.dumps(data).encode())
-            config = iso_chain._grub_config(manifest, digest)
-            # The loop uses shell-compatible control flow. Stand in for GRUB's search command.
-            start = config.index("for iso_chain_directory")
-            loop = config[start : config.index("done\n", start) + len("done\n")]
-            self.assertEqual(config.count("ISO_CHAIN: GRUB searching"), 1)
-            stub = """
-unset iso_chain_disk
-search() {
-    echo "attempt $4"
-    [ "$4" = "$match" ] || return 1
-    iso_chain_disk=found
-}
-"""
-            for match in ("", *paths):
-                with self.subTest(keyed="login_user" in data, match=match):
-                    expected = []
-                    for path in paths:
-                        expected.extend([f"ISO_CHAIN: GRUB searching {path}", f"attempt {path}"])
-                        if path == match:
-                            break
-                    result = subprocess.run(
-                        ["bash", "-c", stub + loop],
-                        env={"match": match},
-                        check=True,
-                        capture_output=True,
-                        text=True,
-                        timeout=5,
-                    )
-                    self.assertEqual(result.stdout.splitlines(), expected)
-
-    def test_menu_offers_an_installed_disk_by_default(self):
-        search = (
-            "set btrfs_relative_path=y\n"
-            "for iso_chain_directory in /grub2 /boot/grub2 /grub /boot/grub; do\n"
-            '    if [ -z "$iso_chain_disk" ]; then\n'
-            '        echo "ISO_CHAIN: GRUB searching $iso_chain_directory/grubenv"\n'
-            "        if search --no-floppy --file --set=iso_chain_disk"
-            " $iso_chain_directory/grubenv; then\n"
-            "            set iso_chain_config=$iso_chain_directory/grub.cfg\n"
-            "        fi\n"
-            "    fi\n"
-            "done\n"
-            'if [ -n "$iso_chain_disk" ]; then\n'
-            "    set default=installed_disk\n"
-            "    menuentry 'installed disk' --id installed_disk {\n"
-            "        echo 'ISO_CHAIN: GRUB installed-disk handoff'\n"
-            "        configfile ($iso_chain_disk)$iso_chain_config\n"
-            "    }\n"
-            "fi\n"
-        )
-        for data in (
-            manifest_data(),
-            rocky_manifest_data(),
-            ubuntu_manifest_data(),
-            opensuse_manifest_data(),
-        ):
-            manifest, _, digest = iso_chain.load_manifest_bytes(json.dumps(data).encode())
-            with self.subTest(profiles=[name for name, _ in manifest.profiles]):
-                config = iso_chain._grub_config(manifest, digest)
-                self.assertTrue(
-                    config.startswith(f'set timeout=5\nset default="{manifest.selected_profile}"\n')
-                )
-                self.assertEqual(config.count(search), 1)
-                self.assertEqual(config.count("btrfs_relative_path"), 1)
-                self.assertLess(config.index("set iso_chain_args_0="), config.index(search))
-                first_profile = manifest.profiles[0][0]
-                self.assertEqual(
-                    config.index(search) + len(search),
-                    config.index(f"menuentry '{first_profile}'"),
-                )
-                self.assertEqual(config.count("installed_disk"), 2)
-                self.assertNotIn("load_env", config)
-
-    def test_overwrite_disk_menu_has_no_installed_disk(self):
-        text = "PRIVATE_OPERATOR_CANARY\n"
-        for data in (
-            manifest_data(),
-            rocky_manifest_data(ssh_authorized_keys=[KEY], login_user="core"),
-            rocky_manifest_data(profiles={"rocky": dict(rocky_profile(), operator_kickstart=text)}),
-            opensuse_manifest_data(),
-        ):
-            plain, _, plain_digest = iso_chain.load_manifest_bytes(json.dumps(data).encode())
-            data = dict(data, overwrite_disk=True)
-            manifest, _, digest = iso_chain.load_manifest_bytes(json.dumps(data).encode())
-            with self.subTest(profiles=[name for name, _ in manifest.profiles]):
-                config = iso_chain._grub_config(manifest, digest)
-                self.assertTrue(
-                    config.startswith(f'set timeout=5\nset default="{manifest.selected_profile}"\n')
-                )
-                for absent in ("installed_disk", "search", "grubenv", "load_env"):
-                    self.assertNotIn(absent, config)
-                original = iso_chain._grub_config(plain, plain_digest)
-                first = f"menuentry '{plain.profiles[0][0]}'"
-                self.assertEqual(
-                    config[config.index("menuentry") :], original[original.index(first) :]
-                )
-                for block in config.split("menuentry")[1:]:
-                    self.assertLess(len(("menuentry" + block).encode()), 1024)
-
-    def test_keyed_menu_requires_the_completion_marker(self):
-        search = (
-            "set btrfs_relative_path=y\n"
-            "for iso_chain_directory in /grub2 /boot/grub2 /grub /boot/grub; do\n"
-            '    if [ -z "$iso_chain_disk" ]; then\n'
-            '        echo "ISO_CHAIN: GRUB searching $iso_chain_directory/grubenv"\n'
-            "        if search --no-floppy --file --set=iso_chain_disk"
-            " $iso_chain_directory/grubenv; then\n"
-            "            set iso_chain_config=$iso_chain_directory/grub.cfg\n"
-            "            set iso_chain_env=$iso_chain_directory/grubenv\n"
-            "        fi\n"
-            "    fi\n"
-            "done\n"
-            'if [ -n "$iso_chain_disk" ]; then\n'
-            "    load_env --file ($iso_chain_disk)$iso_chain_env iso_chain_installed\n"
-            '    if [ "$iso_chain_installed" != 1 ]; then\n'
-            "        unset iso_chain_disk\n"
-            "    fi\n"
-            "fi\n"
-            'if [ -n "$iso_chain_disk" ]; then\n'
-            "    set default=installed_disk\n"
-        )
-        text = "PRIVATE_OPERATOR_CANARY\n"
-        fedora = dict(manifest_data()["profiles"]["fedora"], operator_kickstart=text)
-        del fedora["kickstart"]
+    def test_all_media_boot_only_optical_launcher_profiles(self):
+        text = "reboot\n"
+        plain = [
+            factory()
+            for factory in (
+                manifest_data,
+                rocky_manifest_data,
+                rhel_manifest_data,
+                ubuntu_manifest_data,
+                opensuse_manifest_data,
+            )
+        ]
         keyed = [
             factory(ssh_authorized_keys=[KEY], login_user="core")
-            for factory in (rocky_manifest_data, rhel_manifest_data, ubuntu_manifest_data)
+            for factory in (
+                rocky_manifest_data,
+                rhel_manifest_data,
+                ubuntu_manifest_data,
+            )
         ]
         operator = [
-            manifest_data(profiles={"fedora": fedora, "rescue": fedora}),
-            rocky_manifest_data(profiles={"rocky": dict(rocky_profile(), operator_kickstart=text)}),
-            rhel_manifest_data(profiles={"rhel": dict(rhel_profile(), operator_kickstart=text)}),
+            factory(profiles={name: dict(profile(), operator_kickstart=text)})
+            for factory, profile, name in (
+                (manifest_data, fedora_profile, "fedora"),
+                (rocky_manifest_data, rocky_profile, "rocky"),
+                (rhel_manifest_data, rhel_profile, "rhel"),
+            )
+        ]
+        operator.append(
             ubuntu_manifest_data(
                 profiles={
                     "ubuntu": dict(
                         ubuntu_profile(),
-                        operator_user_data=f'#cloud-config\n{{"autoinstall": {{"x": "{text.strip()}"}}}}\n',
+                        operator_user_data='#cloud-config\n{"autoinstall": {"version": 1}}\n',
                     )
                 }
-            ),
-        ]
-        for data in keyed + operator:
-            manifest, _, digest = iso_chain.load_manifest_bytes(json.dumps(data).encode())
-            with self.subTest(profile=manifest.selected_profile, keyed="login_user" in data):
-                config = iso_chain._grub_config(manifest, digest)
-                self.assertNotIn("PRIVATE_OPERATOR_CANARY", config)
-                self.assertEqual(config.count(search), 1)
-                self.assertEqual(config.count("btrfs_relative_path"), 1)
-                self.assertEqual(config.count("installed_disk"), 2)
-                self.assertTrue(
-                    config.startswith(f'set timeout=5\nset default="{manifest.selected_profile}"\n')
-                )
+            )
+        )
+        for data in plain + keyed + operator:
+            for overwrite in (False, True):
+                candidate = dict(data, overwrite_disk=True) if overwrite else data
+                manifest, _, digest = iso_chain.load_manifest_bytes(json.dumps(candidate).encode())
+                with self.subTest(profile=manifest.selected_profile, overwrite=overwrite):
+                    config = iso_chain._grub_config(manifest, digest)
+                    self.assertTrue(
+                        config.startswith(
+                            f'set timeout=5\nset default="{manifest.selected_profile}"\n'
+                        )
+                    )
+                    for forbidden in (
+                        "search",
+                        "configfile",
+                        "grubenv",
+                        "installed_disk",
+                        "load_env",
+                    ):
+                        self.assertNotIn(forbidden, config)
+                    self.assertEqual(config.count("menuentry "), len(manifest.profiles))
+                    self.assertEqual(config.count("GRUB optical handoff"), len(manifest.profiles))
 
     def verify(self, content: str):
         path = self.root / "boot.log"
@@ -3823,7 +3721,7 @@ class RockyKickstartTests(unittest.TestCase):
         rendered = self.render()
         marker = (
             "%post --erroronfail --interpreter=/bin/sh\n"
-            "# ADR 0021: the last change of a finished install; the menu boots only a marked disk.\n"
+            "# ADR 0021, ADR 0054: retain the final installer completion marker.\n"
             "set -eu\n"
             "grub2-editenv /boot/grub2/grubenv set iso_chain_installed=1\n"
             "%end\n"
@@ -3851,11 +3749,47 @@ class RockyKickstartTests(unittest.TestCase):
 # ADR 0034's fixed Kickstart marker, pinned independently of the module constant.
 EXPECTED_OPERATOR_MARKER = (
     "%post --erroronfail --interpreter=/bin/sh\n"
-    "# ADR 0021, ADR 0034: a finished install's last change; the menu boots only a marked disk.\n"
+    "# ADR 0021, ADR 0034, ADR 0054: retain the final installer completion marker.\n"
     "set -eu\n"
     "grub2-editenv /boot/grub2/grubenv set iso_chain_installed=1\n"
     "%end\n"
 )
+
+
+class DiskFirmwareLoadTests(unittest.TestCase):
+    load = "Trying to load:  from: /pci@800000020000000/scsi@3 ...   Successfully loaded"
+
+    def test_operator_proves_only_the_single_disk_firmware_load(self):
+        iso_chain._verify_installed_disk_boot(self.load.encode(), "node", True)
+        for invalid in (
+            "",
+            "Successfully loaded",
+            self.load.replace("scsi@3", "ethernet@4"),
+            self.load.replace("scsi@3", "scsi@3/disk@0"),
+            self.load.replace("Successfully loaded", "Load failed"),
+            self.load + "\n" + self.load,
+            self.load + "\nTrying to load:  from: net ... ",
+            self.load + "\nISO_CHAIN: GRUB optical handoff",
+            self.load + "\nISO_CHAIN: configuration passed",
+            self.load.replace(" ...   ", " ... \n"),
+            "Trying to load:  from: net ... Successfully loaded\n" + self.load,
+        ):
+            with (
+                self.subTest(invalid=invalid),
+                self.assertRaisesRegex(iso_chain.ValidationError, "one disk firmware load"),
+            ):
+                iso_chain._verify_installed_disk_boot(invalid.encode(), "node", True)
+
+    def test_derived_requires_the_expected_login_after_disk_load(self):
+        iso_chain._verify_installed_disk_boot(
+            (self.load + "\nnode login: ").encode(), "node", False
+        )
+        for invalid in (self.load, "node login: \n" + self.load, self.load + "\nother login: "):
+            with (
+                self.subTest(invalid=invalid),
+                self.assertRaisesRegex(iso_chain.ValidationError, "login prompt"),
+            ):
+                iso_chain._verify_installed_disk_boot(invalid.encode(), "node", False)
 
 
 class HostNamePromptTests(unittest.TestCase):
@@ -3864,7 +3798,7 @@ class HostNamePromptTests(unittest.TestCase):
             json.dumps(manifest_data(hostname="node.example.test")).encode()
         )[0].prompt_name
         self.assertEqual(name, "node")
-        boot = b"ISO_CHAIN: GRUB installed-disk handoff\nnode login: \n"
+        boot = b"Trying to load:  from: /pci@800000020000000/scsi@3 ...   Successfully loaded\nnode login: \n"
         iso_chain._verify_installed_disk_boot(boot, name, False)
         with self.assertRaisesRegex(iso_chain.ValidationError, "login prompt"):
             iso_chain._verify_installed_disk_boot(boot.replace(b"node", b"sys-r1"), name, False)
@@ -5028,6 +4962,8 @@ class InstallTests(unittest.TestCase):
         self.assertNotIn("media=cdrom", " ".join(boot))
         self.assertNotIn("filter-dump", " ".join(boot))
         self.assertEqual(boot[boot.index("-nic") + 1], "none")
+        self.assertIn("strict=on", boot)
+        self.assertIn("virtio-blk-pci,drive=installed,bootindex=1,addr=0x3", boot)
 
     def test_boot_marker_requires_exactly_one_canonical_uuid(self):
         marker = f"installed-boot: passed boot_id={SECOND_ID}\n".encode()
@@ -5464,7 +5400,7 @@ class InstallTests(unittest.TestCase):
             phase.assert_not_called()
         self.assertFalse(self.output.exists())
 
-    def test_install_rocky_reboots_into_the_disk_with_the_iso_and_nic_attached(self):
+    def test_install_rocky_reboots_into_the_disk_without_the_iso_with_a_captured_nic(self):
         self.rocky_config()
         calls = []
 
@@ -5497,7 +5433,7 @@ class InstallTests(unittest.TestCase):
         for command, _, _ in calls:
             joined = " ".join(command)
             self.assertEqual(command[-1], "-no-reboot")
-            self.assertIn("media=cdrom", joined)
+            self.assertEqual("media=cdrom" in joined, command == calls[0][0])
             self.assertIn("bootindex=1", joined)
             self.assertIn("mac=52:54:00:12:34:56", joined)
             self.assertIn("filter-dump", joined)
@@ -5599,8 +5535,14 @@ class InstallTests(unittest.TestCase):
         ):
             with self.subTest(command=command.__name__):
                 untils, result = self.run_operator_install(command, data)
-                self.assertEqual(untils, [None, b"ISO_CHAIN: GRUB installed-disk handoff"])
-                self.assertEqual(result["boot_stop"], "installed-disk-handoff")
+                self.assertEqual(
+                    untils,
+                    [
+                        None,
+                        b"Trying to load:  from: /pci@800000020000000/scsi@3 ...   Successfully loaded",
+                    ],
+                )
+                self.assertEqual(result["boot_stop"], "disk-firmware-load")
                 self.assertNotIn("boot_exit_status", result)
                 self.assertTrue((self.output / "boot.pcap").is_file())
                 shutil.rmtree(self.output)
@@ -5623,7 +5565,7 @@ class InstallTests(unittest.TestCase):
             phase.assert_not_called()
         self.assertFalse(self.output.exists())
 
-    def test_install_ubuntu_reboots_into_the_disk_with_the_iso_and_nic_attached(self):
+    def test_install_ubuntu_reboots_into_the_disk_without_the_iso_with_a_captured_nic(self):
         data = ubuntu_manifest_data(ssh_authorized_keys=[KEY], login_user="core")
         self.config.write_bytes(iso_chain.load_manifest_bytes(json.dumps(data).encode())[1])
         calls = []
@@ -7315,7 +7257,7 @@ class FedoraInstallEvidenceTests(unittest.TestCase):
         """The namespace the parser builds: the option for the other media shape is None."""
         return SimpleNamespace(**{"kickstart": None, "boot_pcap": None, **vars(self.args())})
 
-    def make_operator(self, boot_stop="installed-disk-handoff"):
+    def make_operator(self, boot_stop="disk-firmware-load"):
         """Rewrite the fixture as operator media: composed bytes, handoff stop, boot capture."""
         self.operator = True
         data = manifest_data()
@@ -7339,7 +7281,7 @@ class FedoraInstallEvidenceTests(unittest.TestCase):
         ]
         self.paths["install-console.log"].write_text("\n".join(lines) + "\n")
         self.paths["boot-console.log"].write_text(
-            "ISO_CHAIN: GRUB installed-disk handoff\n[    0.000000] Linux version 6.0\n"
+            "Trying to load:  from: /pci@800000020000000/scsi@3 ...   Successfully loaded\n[    0.000000] Linux version 6.0\n"
         )
         self.paths["boot.pcap"].write_bytes(b"boot pcap")
         self.result.pop("boot_exit_status")
@@ -7351,7 +7293,7 @@ class FedoraInstallEvidenceTests(unittest.TestCase):
     def test_accepts_operator_media_without_a_kickstart_or_login_prompt(self):
         self.make_operator()
         lines = self.verify()
-        self.assertIn("installed-disk-handoff: passed", lines)
+        self.assertIn("disk-firmware-load: passed", lines)
         self.assertNotIn("disk-only-boot: passed", lines)
 
     def test_operator_media_requires_the_handoff_result_and_one_handoff(self):
@@ -7367,7 +7309,7 @@ class FedoraInstallEvidenceTests(unittest.TestCase):
         self.make_operator()
         self.paths["boot-console.log"].write_text("[    0.000000] Linux version 6.0\n")
         self.refresh_record_digests()
-        with self.assertRaisesRegex(iso_chain.ValidationError, "one installed-disk handoff"):
+        with self.assertRaisesRegex(iso_chain.ValidationError, "one disk firmware load"):
             self.verify()
 
     def test_fedora_evidence_takes_exactly_one_of_kickstart_and_boot_capture(self):
@@ -7420,7 +7362,7 @@ class FedoraInstallEvidenceTests(unittest.TestCase):
 
     def test_a_derived_result_shape_is_refused_for_operator_media(self):
         self.result.pop("boot_exit_status")
-        self.result["boot_stop"] = "installed-disk-handoff"
+        self.result["boot_stop"] = "disk-firmware-load"
         self.write_result()
         self.refresh_record_digests()
         with self.assertRaisesRegex(iso_chain.ValidationError, "process result"):
@@ -7731,7 +7673,7 @@ class RockyInstallEvidenceTests(unittest.TestCase):
         self.paths["install-console.log"].write_text("\n".join(self.install_lines) + "\n")
         self.boot_lines = [
             "\x1b[1;1HSLOF booting",
-            "ISO_CHAIN: GRUB installed-disk handoff",
+            "Trying to load:  from: /pci@800000020000000/scsi@3 ...   Successfully loaded",
             "[    0.000000] Linux version 5.14.0",
             "",
             "sys-r1 login: ",
@@ -7855,7 +7797,7 @@ class RockyInstallEvidenceTests(unittest.TestCase):
         )
         self.paths["install-console.log"].write_text("\n".join(lines) + "\n")
         self.paths["boot-console.log"].write_text("\n".join(self.boot_lines[:-1]))
-        self.result["boot_stop"] = "installed-disk-handoff"
+        self.result["boot_stop"] = "disk-firmware-load"
         self.write_result()
         self.record["manifest_sha256"] = digest
         self.refresh_record_digests()
@@ -7863,12 +7805,12 @@ class RockyInstallEvidenceTests(unittest.TestCase):
     def test_accepts_operator_media_without_login_values_or_a_login_prompt(self):
         self.make_operator()
         lines = self.verify()
-        self.assertEqual(lines[7], "installed-disk-handoff: passed")
+        self.assertEqual(lines[7], "disk-firmware-load: passed")
 
     def test_operator_media_keeps_the_handoff_reboot_and_result_requirements(self):
         self.make_operator()
         self.paths["boot-console.log"].write_text("[    0.000000] Linux version 5.14.0\n")
-        self.rejects("one installed-disk handoff")
+        self.rejects("one disk firmware load")
         self.make_operator()
         self.result["boot_stop"] = "login-prompt"
         self.write_result()
@@ -7880,7 +7822,7 @@ class RockyInstallEvidenceTests(unittest.TestCase):
     def test_derived_media_still_requires_the_login_prompt_and_its_result(self):
         self.paths["boot-console.log"].write_text("\n".join(self.boot_lines[:-1]))
         self.rejects("login prompt")
-        self.result["boot_stop"] = "installed-disk-handoff"
+        self.result["boot_stop"] = "disk-firmware-load"
         self.write_result()
         self.rejects("process result")
 
@@ -7992,8 +7934,8 @@ class RockyInstallEvidenceTests(unittest.TestCase):
         self.refresh_record_digests()
         self.assertEqual(self.verify()[7], "installed-disk-boot: passed")
 
-    def test_rejects_a_boot_that_did_not_reach_the_installed_login_through_the_iso(self):
-        handoff = "ISO_CHAIN: GRUB installed-disk handoff"
+    def test_rejects_a_boot_that_did_not_reach_the_installed_login_from_disk(self):
+        handoff = "Trying to load:  from: /pci@800000020000000/scsi@3 ...   Successfully loaded"
         for lines in (
             [line for line in self.boot_lines if line != handoff],
             [handoff, *self.boot_lines],
@@ -8105,7 +8047,7 @@ class UbuntuInstallEvidenceTests(unittest.TestCase):
         ]
         self.paths["install-console.log"].write_text("\n".join(self.install_lines) + "\n")
         self.boot_lines = [
-            "ISO_CHAIN: GRUB installed-disk handoff",
+            "Trying to load:  from: /pci@800000020000000/scsi@3 ...   Successfully loaded",
             "[    0.000000] Linux version 7.0.0",
             "sys-r1 login: ",
         ]
@@ -8178,7 +8120,7 @@ class UbuntuInstallEvidenceTests(unittest.TestCase):
         lines[11] = "[    0.000000] Kernel command line: " + " ".join(handoff)
         self.paths["install-console.log"].write_text("\n".join(lines) + "\n")
         self.paths["boot-console.log"].write_text("\n".join(self.boot_lines[:-1]))
-        self.result["boot_stop"] = "installed-disk-handoff"
+        self.result["boot_stop"] = "disk-firmware-load"
         self.write_result()
         self.record["manifest_sha256"] = digest
         self.refresh_record_digests()
@@ -8187,7 +8129,7 @@ class UbuntuInstallEvidenceTests(unittest.TestCase):
         self.make_operator()
         lines = self.verify()
         self.assertEqual(lines[1], "user-data: passed")
-        self.assertEqual(lines[7], "installed-disk-handoff: passed")
+        self.assertEqual(lines[7], "disk-firmware-load: passed")
 
     def test_operator_media_keeps_the_autoinstall_marker_and_the_handoff(self):
         self.make_operator()
@@ -8198,12 +8140,12 @@ class UbuntuInstallEvidenceTests(unittest.TestCase):
         self.rejects("autoinstall")
         self.make_operator()
         self.paths["boot-console.log"].write_text("[    0.000000] Linux version 7.0.0\n")
-        self.rejects("one installed-disk handoff")
+        self.rejects("one disk firmware load")
 
     def test_derived_media_still_requires_the_login_prompt_and_its_result(self):
         self.paths["boot-console.log"].write_text("\n".join(self.boot_lines[:-1]))
         self.rejects("login prompt")
-        self.result["boot_stop"] = "installed-disk-handoff"
+        self.result["boot_stop"] = "disk-firmware-load"
         self.write_result()
         self.rejects("process result")
 
