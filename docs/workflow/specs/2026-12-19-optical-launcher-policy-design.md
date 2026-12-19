@@ -13,10 +13,13 @@ would break supported verification.
 
 Remove INSTALLED_DISK_MENU and COMPLETION_MENU and their selection in _grub_config.
 Use existing install_qemu_commands disk-only foundation for phase two, retaining the NIC
-and capture required by generic install evidence. Explicitly index only the disk with strict
+and capture required by generic install evidence (derived Rocky/Ubuntu and operator
+Fedora/Rocky/Ubuntu). Explicitly index only the disk with strict
 boot order. Require the SLOF witness to identify that disk class, never a network load.
 Replace the old operator boot_stop and console verdict with disk-firmware-load.
-No new input, configuration or compatibility format. Keep fixed Fedora's disk-only path.
+No new input, configuration or compatibility format. Fixed Fedora keeps its separate disk-only
+phase with no NIC or boot capture, first-phase `install.pcap`, successful phase exit-status
+evidence and canonical `installed-boot: passed boot_id=...` witness; no login/SLOF check.
 Update current guides/contracts, ADR status annotations and CHANGELOG; retain history.
 
 ## Success
@@ -26,7 +29,7 @@ Update current guides/contracts, ADR status annotations and CHANGELOG; retain hi
 - Controller/count/head-tail guard failures still precede media/download/kexec; overwrite
   skips only zero checking. No disk writes are introduced in the launcher.
 - Generic phase two has no ISO, one disk, existing captured network, and strict disk boot.
-- Boot evidence has one same-line SLOF virtio-block successful load, no launcher activity.
+- Generic boot evidence has one same-line SLOF virtio-block successful load, no launcher activity.
   Derived answers need a later manifest hostname login; operator answers claim only load.
 - Positive disk load and blank disk negative run with pinned QEMU/SLOF. Fresh media boots
   blank optical launcher; nonblank media is refused; relevant overwrite edge remains tested.
@@ -53,8 +56,9 @@ launcher harness covers controller/count/blank and overwrite guards. Real QEMU a
 fresh private files and pinned images; record exact tested commit and limits. just check
 provides final integrated verification; no native proof is inferred.
 
-Operator evidence omits `installation: passed`: retain `reboot: passed`, disk mutation and
-`disk-firmware-load: passed`; only derived media proving installed login claims installation.
+In generic evidence, operator reports omit `installation: passed` and retain `reboot: passed`,
+disk mutation and `disk-firmware-load: passed`; derived Rocky/Ubuntu retains installed-login
+proof. Fixed Fedora retains its existing installation proof through the boot-ID witness.
 
 Operator closure decision: finish #236 after review and CI; native startup timing/CAS replay
 is tracked in #108, with no further native run required for #236.

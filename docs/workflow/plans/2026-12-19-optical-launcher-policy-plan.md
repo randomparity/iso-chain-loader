@@ -30,10 +30,13 @@ Files: scripts/iso_chain.py, tests/test_iso_chain.py.
 Interfaces: install_qemu_commands returns the existing (install, disk_boot) tuple;
 _install_unattended constructs phase two from disk_boot with captured _qemu_network;
 _verify_installed_disk_boot(encoded: bytes, prompt_name: str, operator: bool) -> None
-validates SLOF disk load then optional login. OPERATOR_BOOT_STOP changes to the load suffix
-and disk-firmware-load result. Existing fixed Fedora path remains NIC-free.
+validates generic SLOF disk load then optional login for derived Rocky/Ubuntu and operator
+Fedora/Rocky/Ubuntu. OPERATOR_BOOT_STOP changes to the load suffix and disk-firmware-load result.
+Fixed Fedora keeps its separate no-ISO/no-NIC boot with no boot capture, first-phase
+`install.pcap`, successful phase exit-status evidence and the canonical
+`installed-boot: passed boot_id=...` marker; no login/SLOF requirement.
 Verification: Mode: focused-test; InstallTests asserts optical only in first phase and
-captured NIC in generic phase two; all install evidence classes reject wrong/duplicate load
+captured NIC in generic phase two; generic install evidence cases reject wrong/duplicate load
 and launcher contamination; HostNamePromptTests rejects wrong/early hostname. Red: old
 commands keep CD-ROM and old evidence marker is accepted. Command:
 .venv/bin/python -m unittest tests.test_iso_chain.InstallTests
@@ -75,8 +78,9 @@ One final local suite, green exact-head CI, verified publication and author MERG
 handshake complete delivery. Root owns merge, follow-up filing and branch/worktree cleanup.
 Deferrals: none beyond the charter's owned exclusions.
 
-Operator evidence omits `installation: passed`: retain `reboot: passed`, disk mutation and
-`disk-firmware-load: passed`; only derived media proving installed login claims installation.
+Within generic evidence, operator reports omit `installation: passed` and retain
+`reboot: passed`, disk mutation and `disk-firmware-load: passed`; derived Rocky/Ubuntu retains
+installed-login proof. Fixed Fedora retains its existing installation proof through boot ID.
 
 Operator closure decision: finish #236 after review and CI; native startup timing/CAS replay
 is tracked in #108, with no further native run required for #236.

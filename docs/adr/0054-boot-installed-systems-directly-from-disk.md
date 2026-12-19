@@ -22,11 +22,17 @@ installer activity. Explicit overwrite retains its existing bypass. The launcher
 zeros disks. Select the installed disk in firmware or detach the ISO after installation.
 Completion markers remain installer outputs, but no longer select a boot target.
 
-Supported two-phase QEMU wrappers detach the ISO for phase two, retain traffic capture and
-require a sole virtual disk load from SLOF. Derived answers additionally require the manifest
-host's login prompt. Operator answers stop at firmware load, claim no OS readiness, and use
-`boot_stop: disk-firmware-load` and `disk-firmware-load: passed` in current evidence.
-Historical evidence must be verified with its building commit.
+Generic two-phase QEMU proofs cover derived Rocky/Ubuntu and operator Fedora/Rocky/Ubuntu
+media. They retain first-phase `install.pcap`, detach the ISO for phase two, retain the
+captured NIC with `boot.pcap`, and require the sole indexed disk's SLOF load witness.
+Derived answers additionally require the manifest host's login prompt. Operator answers
+claim no OS readiness and use `boot_stop: disk-firmware-load` and
+`disk-firmware-load: passed` in current evidence.
+
+The fixed Fedora fixture keeps its separate proof: phase two has no ISO or NIC and writes
+no boot capture. Its first-phase `install.pcap` remains. Evidence requires the preexisting
+canonical `installed-boot: passed boot_id=...` marker and successful phase exit statuses,
+without requiring a login prompt or SLOF witness. Historical evidence uses its building commit.
 
 ## Considered and rejected
 
@@ -42,8 +48,10 @@ An attached ISO starts Linux again and ordinary nonblank disks are refused. Firm
 selection belongs to the operator/orchestration project. No native latency or CAS replay
 claim follows from QEMU. A successful SLOF load does not prove successful execution or login.
 
-Operator evidence omits `installation: passed`: retain `reboot: passed`, disk mutation and
-`disk-firmware-load: passed`; only derived media proving installed login claims installation.
+Within generic evidence, operator reports omit `installation: passed` and retain
+`reboot: passed`, disk mutation and `disk-firmware-load: passed`; derived Rocky/Ubuntu reports
+retain installation proof through installed login. Fixed Fedora retains its separate
+`installation: passed` and `disk-only-boot: passed` proof through the canonical boot-ID marker.
 
 Native startup timing and CAS replay are tracked by issue #108; the operator directed #236
 to finish after review and CI, with no further native run for this issue.
