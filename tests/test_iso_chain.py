@@ -30,6 +30,66 @@ from scripts import iso_chain
 FIRST_ID = "11111111-1111-4111-8111-111111111111"
 SECOND_ID = "22222222-2222-4222-8222-222222222222"
 KEY = "ssh-ed25519 AAAA test-key"
+LAUNCHER_FAILURE_RECORDS = [
+    f"{stage}: failed"
+    for stage in (
+        "configuration",
+        "adapter-match",
+        "network",
+        "memory",
+        "disk",
+        "launcher",
+        "installer-command-line",
+        "kexec-load",
+        "kexec-unload",
+        "memory-read",
+        "profile-memory",
+        "available-memory",
+        "run-space",
+        "run-space-check",
+        "disk-settle",
+        "disk-blank",
+        "media",
+        "media-unmount",
+        "media-label",
+        "meta-data",
+    )
+]
+LAUNCHER_FAILURE_RECORDS.extend(
+    f"{artifact}-{operation}: failed"
+    for artifact in (
+        "kernel",
+        "initramfs",
+        "treeinfo",
+        "repomd",
+        "kickstart",
+        "user-data",
+    )
+    for operation in ("file", "size", "digest-read", "digest", "publish")
+)
+LAUNCHER_FAILURE_RECORDS.extend(
+    f"{artifact}-http: failed"
+    for artifact in (
+        "kernel",
+        "initramfs",
+        "treeinfo",
+        "repomd",
+    )
+)
+LAUNCHER_FAILURE_RECORDS.extend(
+    (
+        "kickstart-media: failed",
+        "user-data-media: failed",
+        "disk-controller: failed unbound=1",
+        "disk-count: failed count=0",
+        "disk-count: failed count=2",
+        "kexec-exec: returned",
+        "kexec-exec: failed",
+        "ISO_CHAIN: failed stage=disk",
+        "disk-blank: failed\ndisk: failed",
+    )
+)
+LAUNCHER_FAILURE_RECORDS = tuple(LAUNCHER_FAILURE_RECORDS)
 REPOSITORY = Path(__file__).resolve().parents[1]
 PLAIN_HTTP_ACCEPTED = (
     "http://127.0.0.1:8000",
@@ -7878,6 +7938,48 @@ class RockyInstallEvidenceTests(unittest.TestCase):
                 self.paths["boot-console.log"].write_text("\n".join(lines))
                 with self.subTest(operator=operator, fragment=fragment):
                     self.rejects("one disk firmware load")
+
+    def test_rejects_launcher_failures_and_returns_in_all_boot_modes(self):
+        for operator in (False, True):
+            for poweroff in (False, True):
+                with self.subTest(operator=operator, failure_poweroff=poweroff):
+                    self.setUp()
+                    if operator:
+                        self.make_operator()
+                    if poweroff:
+                        data = json.loads(self.paths["manifest.json"].read_bytes())
+                        data["failure_poweroff"] = True
+                        self.manifest, canonical, digest = iso_chain.load_manifest_bytes(
+                            json.dumps(data).encode()
+                        )
+                        self.paths["manifest.json"].write_bytes(canonical)
+                        install = self.paths["install-console.log"].read_text().splitlines()
+                        install[1] = "[    0.000000] Kernel command line: " + " ".join(
+                            iso_chain._kernel_arguments(self.manifest, digest, "rocky")
+                        )
+                        install[11] = "[    1.000000] Kernel command line: " + (
+                            iso_chain._installer_command_line(self.manifest, digest, "rocky")
+                        )
+                        self.paths["install-console.log"].write_text("\n".join(install) + "\n")
+                        self.record["manifest_sha256"] = digest
+                    positive = self.paths["boot-console.log"].read_text()
+                    self.paths["boot-console.log"].write_text(
+                        positive + "\nnetwork: guest diagnostic\nkernel-http: failed (guest note)\n"
+                    )
+                    self.refresh_record_digests()
+                    self.verify()
+                    for failure in LAUNCHER_FAILURE_RECORDS:
+                        for prefix in ("", "[    1.00] iso-chain-launch.sh[123]: "):
+                            fragment = "\n".join(prefix + line for line in failure.splitlines())
+                            boot = iso_chain.DISK_FIRMWARE_LOAD + "\n" + fragment
+                            if not operator:
+                                boot += "\nsys-r1 login: "
+                            self.paths["boot-console.log"].write_text(boot)
+                            self.refresh_record_digests()
+                            with self.assertRaisesRegex(
+                                iso_chain.ValidationError, "boot console|failure evidence"
+                            ):
+                                self.verify()
 
     def test_accepts_bound_unattended_installation_evidence(self):
         self.assertEqual(

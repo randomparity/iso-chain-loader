@@ -162,6 +162,18 @@ MEMORY_EVIDENCE = re.compile(
     r"memory: passed memtotal_mib=([0-9]+) memavailable_mib=([0-9]+) "
     r"run_available_bytes=([0-9]+)"
 )
+# Share the launcher-owned protocol grammar without rejecting arbitrary guest diagnostics.
+LAUNCHER_FAILURE_EVIDENCE = re.compile(
+    r"(?:(?:configuration|adapter-match|network|memory|disk|launcher|"
+    r"installer-command-line|kexec-load|kexec-unload|memory-read|profile-memory|"
+    r"available-memory|run-space(?:-check)?|disk-(?:settle|blank)|"
+    r"media(?:-unmount|-label)?|meta-data|"
+    r"(?:kernel|initramfs|treeinfo|repomd|kickstart|user-data)-"
+    r"(?:file|size|digest(?:-read)?|publish)|"
+    r"(?:kernel|initramfs|treeinfo|repomd)-http|(?:kickstart|user-data)-media): failed|"
+    r"disk-controller: failed unbound=[0-9]+|disk-count: failed count=[0-9]+|"
+    r"kexec-exec: (?:returned|failed))"
+)
 REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
 # ADR 0043: the wheel carries assets/ beside this file; a checkout keeps it beside scripts/.
 PACKAGED_ASSETS = Path(__file__).resolve().parent / "assets"
@@ -3652,16 +3664,7 @@ def verify_launcher_log(log: Path, manifest: Manifest, expected_profile: str) ->
         len(visible),
     )
     if any(
-        line
-        in (
-            "configuration: failed",
-            "adapter-match: failed",
-            "media: failed",
-            "launcher: failed",
-            "kexec-exec: returned",
-            "kexec-exec: failed",
-            "kexec-unload: failed",
-        )
+        LAUNCHER_FAILURE_EVIDENCE.fullmatch(line)
         or ("iso-chain" in line and "failed" in line.lower())
         or FAILURE_MARKER.search(line)
         for line in visible
@@ -4420,6 +4423,8 @@ def _verify_installed_disk_boot(encoded: bytes, prompt_name: str, operator: bool
     if [line for line in lines if line.startswith("Trying to load:")] != [handoff] or any(
         line.startswith("ISO_CHAIN: GRUB ")
         or line in launcher_markers
+        or LAUNCHER_FAILURE_EVIDENCE.fullmatch(line) is not None
+        or FAILURE_MARKER.search(line) is not None
         or MEMORY_EVIDENCE.fullmatch(line) is not None
         or ("Kernel command line:" in line and "rd.systemd.unit=iso-chain.target" in line.split())
         for line in visible
