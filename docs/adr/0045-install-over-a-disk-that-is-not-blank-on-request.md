@@ -6,6 +6,12 @@ Accepted. Amends [ADR 0018](0018-boot-installed-disk-and-require-blank-target.md
 [ADR 0021](0021-require-a-completion-marker-on-keyed-media.md) and
 [ADR 0025](0025-keep-the-grubenv-only-rule-on-unkeyed-media.md) for media that opt in.
 
+> **Boot-selector policy superseded by [ADR 0054](0054-boot-installed-systems-directly-from-disk.md)**
+> (2026-12-19): new optical media has no installed-disk searches or menu. Select the disk in
+> firmware or detach the ISO. Installer completion production, disk guards and explicit overwrite
+> semantics remain. Operator QEMU proof now records disk firmware load, not optical handoff;
+> historical evidence uses its building commit.
+
 ## Context
 
 ADR 0018 makes an installed disk the launcher menu's default and refuses an install target whose

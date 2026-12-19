@@ -96,6 +96,17 @@ Dispatch on the discriminator field, never on stdout position or prose.
   commit that built the media. Existing [experiments](../../../docs/experiments/) state their
   boundaries; do not broaden them.
 
+## Boot selection
+
+New optical media has launcher profiles only and performs no installed-disk search.
+Select the disk in firmware or detach the ISO for installed boot. An attached ISO's Linux
+launcher refuses nonblank disks unless `overwrite_disk` explicitly bypasses zero checking.
+Keep controller/count guards and installer completion production. Generic two-phase QEMU
+helpers detach the ISO, retain captured networking, and prove a sole indexed disk load.
+Operator `boot_stop: disk-firmware-load` proves firmware load only; derived media also
+requires the manifest host's login. Verify historical evidence with its building commit
+([ADR 0054](../../../docs/adr/0054-boot-installed-systems-directly-from-disk.md)).
+
 ## LPAR installation
 
 hmcpctl owns LPAR installation. It creates the partition, reads its adapter's MAC and then

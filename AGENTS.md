@@ -50,14 +50,12 @@ approval. Firmware security remains separate.
   and last MiB before installer handoff. Preserve repeated unattended installer guards
   ([blank disk](docs/adr/0018-boot-installed-disk-and-require-blank-target.md),
   [drivers](docs/adr/0022-refuse-a-storage-controller-without-a-driver.md)).
-- Keep installed-disk search and btrfs default-subvolume behavior. Keyed and operator-mode media
-  require the final `iso_chain_installed=1` completion marker; other unkeyed media keep the
-  `grubenv`-only rule ([keyed](docs/adr/0021-require-a-completion-marker-on-keyed-media.md),
-  [btrfs](docs/adr/0024-resolve-installed-disk-paths-in-the-btrfs-default-subvolume.md),
-  [unkeyed](docs/adr/0025-keep-the-grubenv-only-rule-on-unkeyed-media.md),
-  [operator](docs/adr/0034-carry-operator-installer-configuration-in-the-manifest.md)).
+- Newly built optical media starts the selected Linux launcher without installed-disk searches
+  or an automatic installed-disk menu. Select the disk in firmware or detach the ISO to boot an
+  installed system. Preserve installer completion-marker production; markers no longer select
+  boot targets ([ADR 0054](docs/adr/0054-boot-installed-systems-directly-from-disk.md)).
 - Manifest and target `overwrite_disk` is optional, only `true`, digest bound and valid with any
-  media. It drops the installed-disk menu, so every ISO boot reinstalls, and skips only the zero
+  media. Every ISO boot starts the selected launcher; the option skips only the zero
   check in the launcher (`iso_chain.overwrite_disk=1`) and the rendered Rocky, RHEL and Ubuntu
   guards; the count and controller checks stay and the launcher writes no disk. It destroys the
   disk's contents and is not secure erasure; `install-rocky`, `install-ubuntu` and operator
@@ -82,7 +80,8 @@ approval. Firmware security remains separate.
   `error-commands` (Ubuntu,
   [ADR 0040](docs/adr/0040-end-failed-ubuntu-autoinstalls-in-poweroff-on-request.md)). The Fedora,
   Rocky and Ubuntu install commands and verifiers accept operator
-  media and record `boot_stop: installed-disk-handoff` instead of a login prompt; RHEL waits for
+  media and record `boot_stop: disk-firmware-load` instead of a login prompt, proving only
+  SLOF loading the sole indexed disk with no ISO attached; RHEL waits for
   #97
   ([ADR 0034](docs/adr/0034-carry-operator-installer-configuration-in-the-manifest.md),
   [QEMU proof](docs/experiments/2026-10-29-operator-file-installs.md)).

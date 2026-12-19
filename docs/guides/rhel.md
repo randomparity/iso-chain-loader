@@ -97,8 +97,8 @@ Every profile in the manifest must then carry an operator file, and the manifest
 launcher hands off as it does for the derived Kickstart. The composition is a fixed `%pre` blank-disk
 guard (exactly one non-optical disk, zero first and last MiB), your text unchanged, then a last
 `%post` that sets `iso_chain_installed=1` in `/boot/grub2/grubenv`; the file may not exceed 1 MiB
-once composed. The ISO's menu then boots only a marked disk, unless the manifest sets
-[`overwrite_disk`](verification.md#install-over-a-disk-that-is-not-blank). With `failure_poweroff: true` the
+once composed. The marker remains an installer output. Boot the installed system from its disk, selected
+in firmware or with the ISO detached (ADR 0054). With `failure_poweroff: true` the
 composition also ends with the fixed `cmdline` and
 `%onerror` failure block. The guard starts a watcher for failures that block misses.
 With the flag, `build` and `validate-config` also check section names, `%end` and command quoting and

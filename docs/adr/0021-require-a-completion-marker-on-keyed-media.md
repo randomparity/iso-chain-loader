@@ -18,6 +18,12 @@ Accepted
 > **Amended by [ADR 0045](0045-install-over-a-disk-that-is-not-blank-on-request.md)**
 > (2026-12-17): installs still write the marker last, but media with `overwrite_disk: true` do not
 > read it; their menu always defaults to the installer.
+>
+> **Boot-selector policy superseded by [ADR 0054](0054-boot-installed-systems-directly-from-disk.md)**
+> (2026-12-19): new optical media has no installed-disk searches or menu. Select the disk in
+> firmware or detach the ISO. Installer completion production, disk guards and explicit overwrite
+> semantics remain. Operator QEMU proof now records disk firmware load, not optical handoff;
+> historical evidence uses its building commit.
 
 ## Context
 

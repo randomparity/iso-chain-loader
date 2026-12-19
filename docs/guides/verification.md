@@ -24,8 +24,8 @@ scripts/iso_chain.py serve-source --directory TREE-PARENT --bind ADDRESS --port 
 In another shell, with the same `umask 077` and `PRIVATE` value, create a fresh blank test disk and
 hash it, boot with enough RAM to meet the manifest profile, and stop with Ctrl-a x after the text
 installer shows the intended source and disk but before beginning the installation. The launcher
-refuses a disk that is not blank, and the menu boots a disk that holds an installed GRUB instead of
-the launcher:
+refuses a disk that is not blank. The optical menu selects a launcher profile; boot an installed
+system by selecting its disk in firmware or detaching the ISO:
 
 ```sh
 qemu-img create -f qcow2 DISK.qcow2 8G
@@ -49,36 +49,17 @@ requested virtio adapters. Each netdev has a separate capture. `missing` uses a 
 threshold is necessary but may not be sufficient when `/run` is a RAM-backed filesystem; the
 launcher separately checks available memory and staging space before downloading artifacts.
 
-### Installed-disk menu and disk guards
+### Optical boot and disk guards
 
-With [`overwrite_disk: true`](#install-over-a-disk-that-is-not-blank), GRUB skips the installed-disk
-search and starts the installer by default. Otherwise it searches for `grubenv` in `/grub2`,
-`/boot/grub2`, `/grub`, or `/boot/grub` on every device (ADR 0018). On btrfs it searches inside the
-default subvolume, where openSUSE's snapper layout keeps the GRUB files (ADR 0024).
+New optical media skips all installed-disk searches and offers launcher profiles only
+([ADR 0054](../adr/0054-boot-installed-systems-directly-from-disk.md)). After five seconds it
+starts the manifest's selected profile; use the arrows and Enter to select another profile,
+and name that profile when verifying. Select the installed disk in firmware or detach the ISO
+after installation. Installer completion markers remain outputs, not boot selectors.
 
-Immediately before each attempt, GRUB prints the full candidate path, starting with
-`ISO_CHAIN: GRUB searching /grub2/grubenv`. It stops searching at the first match,
-even if the completion check below rejects that disk. Skipped paths produce no messages.
-A firmware restart can repeat the sequence. On
-[PowerVM](../experiments/2026-10-17-powervm-cas-reboot.md), about 8 to 11 minutes passed
-between misses. These console intervals do not measure time spent on individual devices.
-
-- Keyed media (`ssh_authorized_keys` and `login_user`) require `iso_chain_installed=1` in `grubenv`.
-  The unattended install writes this marker last (ADR 0020, ADR 0021).
-- Operator media (`operator_kickstart` or `operator_user_data`) require the same marker even though
-  they carry no login values
-  ([ADR 0034](../adr/0034-carry-operator-installer-configuration-in-the-manifest.md)).
-- Only other unkeyed media accept `grubenv` alone. An interrupted install can become the default
-  as soon as the installer writes that file (ADR 0025).
-
-If the disk qualifies, GRUB makes `installed disk` the default. That entry prints
-`ISO_CHAIN: GRUB installed-disk handoff` before loading `grub.cfg` from the same directory.
-The handoff alone does not prove that the installed system booted or accepts a login.
-
-Each unsuccessful search took about 26 to 43 seconds under QEMU TCG. The menu waits five seconds
-for a selection, then boots the installed disk if it qualifies or the manifest's default profile
-otherwise. Use the console arrows and Enter to select another allowed profile. Name that profile
-explicitly when verifying.
+The [old measured search workload](../experiments/2026-12-19-grub-probe-costs.md) is retired.
+Its synchronous firmware timings establish no cancellation bound or native latency promise.
+Historical evidence must be verified with its building commit.
 
 Before any media mount, download, or kexec, the launcher counts the non-optical disks in
 `/sys/block`, which covers virtio, vSCSI, NPIV, and NVMe disks, and requires exactly one, whose
@@ -105,7 +86,7 @@ A manifest or target request with `overwrite_disk: true`, never `false`, lets th
 a disk that still holds data, such as a recycled virtual disk or a VIOS logical volume
 ([ADR 0045](../adr/0045-install-over-a-disk-that-is-not-blank-on-request.md)). The digest binds it,
 the shared block cannot carry it, and any media accept it, including interactive and operator-file
-media. Without it, media, digests and behavior are unchanged.
+media. The option preserves the existing explicit zero-check bypass.
 
 - **It destroys the disk's contents.** The installer repartitions the one disk. It is not secure
   erasure: the installer overwrites only what its partitioning and file systems write.
@@ -120,7 +101,7 @@ media. Without it, media, digests and behavior are unchanged.
   chooses to reuse or erase the disk. An operator file must clear the disk itself, for example with
   `zerombr` and `clearpart --all --initlabel`; `build` does not check that.
 - **Install harnesses.** `install-rocky`, `install-ubuntu` and `install-fedora` with operator
-  configuration refuse such media, because their boot phase keeps the ISO attached.
+  configuration retain their refusal of such media; use ordinary guarded media for those proofs.
 
 ### Installer evidence
 
@@ -189,22 +170,26 @@ scripts/iso_chain.py verify-fedora-install-evidence --record RECORD --config MAN
 `operator_kickstart` or `operator_user_data` and no login values
 ([ADR 0034](../adr/0034-carry-operator-installer-configuration-in-the-manifest.md)). Every such
 install runs the two-phase `-no-reboot` flow, including Fedora, and writes `boot.pcap` beside
-`install.pcap`. The boot phase stops at the `ISO_CHAIN: GRUB installed-disk handoff` line, which the
-ISO's menu prints only after the composed file has set the completion marker, and `result.json`
-records `boot_stop: installed-disk-handoff`. This proves the operator's file ran to its end; it does
-not prove that the installed system boots or accepts a login.
+`install.pcap`. Phase two detaches the ISO and boots one explicitly indexed disk under strict
+firmware boot selection, retaining the captured NIC. It stops at SLOF's same-line
+`Trying to load:  from: /pci@800000020000000/scsi@3 ...   Successfully loaded` witness.
+`result.json` records `boot_stop: disk-firmware-load`. This proves firmware loaded the disk
+program; it does not prove execution, completion-marker presence, OS readiness or login.
+Operator reports omit `installation: passed` and retain `reboot: passed` and disk mutation.
 
 The verifiers keep the canonical manifest, the launcher log with the composed bytes' `media: passed`,
 one installer `reboot: Restarting system`, Ubuntu's `autoinstall-disk: passed` marker, disk
-mutation, traffic rules and both captures. They require exactly one installed-disk handoff and drop
+mutation, traffic rules and both captures. They require one canonical disk firmware load, no other
+firmware load attempt and no launcher, and drop
 the installed-system observations: the `<lpar> login:` prompt for Rocky and Ubuntu (the first label
 of `hostname` when set), and for Fedora
 the `installed-boot: passed` marker and the `--kickstart` input. They print
-`installed-disk-handoff: passed` in place of `installed-disk-boot: passed` (Rocky and Ubuntu) or
+`disk-firmware-load: passed` in place of `installed-disk-boot: passed` (Rocky and Ubuntu) or
 `disk-only-boot: passed` (Fedora). `verify-fedora-install-evidence` takes `--boot-pcap` instead of
 `--kickstart` for operator media and binds `boot_pcap` in place of `kickstart` in the digest map;
-give exactly one of the two. Media without operator configuration keeps its original observations
-and result shape.
+give exactly one of the two. Derived media retains its result shape and login requirements, now
+after direct disk load.
+Earlier evidence uses its building commit; the old optical handoff format is not accepted.
 
 For an authenticated FTP manifest, the three installation verifiers use the same `--access-log`
 option and version-1 record, but the file must be the **untouched standard xferlog**, not HTTP
@@ -328,7 +313,7 @@ the marker, and this guide records them as the accepted answer instead of a tole
 | Check | What it requires | Why a failed run is refused |
 | --- | --- | --- |
 | Installer reboot, Rocky, Ubuntu and Fedora operator media | Exactly one kernel `reboot: Restarting system` line and no `reboot: Power down` line | The marker hook powers the guest off, so a run it ends has no restart line |
-| Installed-disk boot, same verifiers | One installed-disk handoff and no optical-handoff or `configuration passed` line; on non-operator media also the installed system's login prompt after it | A failed run is not expected to reach the installed disk. Operator media record only the handoff and prove no login ([ADR 0034](../adr/0034-carry-operator-installer-configuration-in-the-manifest.md)) |
+| Installed-disk boot, same verifiers | One canonical SLOF disk load and no other load attempt, optical-handoff or `configuration passed` line; on non-operator media also the installed system's login prompt after it | Derived media must reach login. Operator firmware load alone cannot exclude a failed or incomplete OS installation ([ADR 0054](../adr/0054-boot-installed-systems-directly-from-disk.md)) |
 | Launcher log verifier | The ordered success markers, and no `<stage>: failed` line or line with `failed` or `emergency` between `ISO_CHAIN: configuration passed` and `kexec-exec: started` | `fail` prints its own `<stage>: failed` line before the marker |
 
 Limits: Fedora carried-Kickstart media have no failure hook (see below) and skip the first two
@@ -388,8 +373,8 @@ Without the setting nothing changes.
 | RHEL operator media | Same text as Rocky; Anaconda behavior unproven | Not run (#97) |
 | A hang without an error, a failure after the installed system boots | No | Not run |
 
-A working operator file still installs with the setting and reaches the installed-disk handoff on
-Rocky 9.8 and Fedora 44. The [hook record](../experiments/2026-12-14-kickstart-failure-hook.md),
+Successful current operator proofs stop at disk firmware load. Earlier Rocky 9.8 and Fedora 44
+failure-hook proofs stopped at the retired optical handoff. The [hook record](../experiments/2026-12-14-kickstart-failure-hook.md),
 the [watcher record](../experiments/2026-12-17-operator-kickstart-failures.md) and the
 [open-arms record](../experiments/2026-12-17-failure-hook-open-arms.md) hold arms and limits.
 An unreached class stays as it was before the setting: an orchestrator needs its own deadline. Every

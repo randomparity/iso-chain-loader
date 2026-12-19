@@ -122,9 +122,9 @@ Every profile in the manifest must then carry an operator file, and the manifest
 `/profiles/<name>/ks.cfg` and binds its size and SHA-256 on the kernel command line. The
 composition is a fixed `%pre` blank-disk guard (exactly one non-optical disk, zero first and last
 MiB), your text unchanged, then a last `%post` that sets `iso_chain_installed=1` in
-`/boot/grub2/grubenv`; the file may not exceed 1 MiB once composed. The ISO's menu then boots only a
-marked disk, unless the manifest sets
-[`overwrite_disk`](verification.md#install-over-a-disk-that-is-not-blank). With
+`/boot/grub2/grubenv`; the file may not exceed 1 MiB once composed. The marker remains an installer
+output. Boot the installed system from its disk, selected
+in firmware or with the ISO detached (ADR 0054). With
 `failure_poweroff: true` the composition also ends with the fixed `cmdline` and
 `%onerror` failure block. The guard starts a watcher for failures that block misses.
 With the flag, `build` and `validate-config` also check section names, `%end` and command quoting and
@@ -138,7 +138,8 @@ passes `inst.repo` from the manifest source, so the starter names no repository;
 `repo` line that points elsewhere. The manifest and composed file carry the text in the clear, so
 keep both private. Check the manifest with
 [`validate-config`](building-media.md#validate-configuration-offline).
-[Install evidence for operator media](verification.md#operator-file-media) stops at the installed-disk handoff.
+[Install evidence for operator media](verification.md#operator-file-media) stops at disk firmware
+load, proving no OS readiness.
 
 ## Proof status
 
