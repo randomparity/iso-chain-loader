@@ -3780,11 +3780,41 @@ class DiskFirmwareLoadTests(unittest.TestCase):
             ):
                 iso_chain._verify_installed_disk_boot(invalid.encode(), "node", True)
 
+    def test_rejects_service_only_witness_and_launcher_fragments(self):
+        fragments = (
+            "ISO_CHAIN: GRUB searching /grub2/grubenv",
+            "ISO_CHAIN: GRUB installed-disk handoff",
+            "media: passed",
+            "artifacts: passed",
+            "kexec-load: passed",
+            "kexec-exec: started",
+            "[    0.261] log[1]: kexec-exec: started",
+        )
+        for operator in (False, True):
+            invalid = [f"[    0.261] log[1]: {self.load}"]
+            invalid.extend(self.load + "\n" + fragment for fragment in fragments)
+            for console in invalid:
+                with (
+                    self.subTest(operator=operator, console=console),
+                    self.assertRaisesRegex(iso_chain.ValidationError, "one disk firmware load"),
+                ):
+                    iso_chain._verify_installed_disk_boot(
+                        (console + "\nnode login: ").encode(), "node", operator
+                    )
+        iso_chain._verify_installed_disk_boot(
+            ("\x1b[0m" + self.load + "\r\nnode login: ").encode(), "node", False
+        )
+
     def test_derived_requires_the_expected_login_after_disk_load(self):
         iso_chain._verify_installed_disk_boot(
             (self.load + "\nnode login: ").encode(), "node", False
         )
-        for invalid in (self.load, "node login: \n" + self.load, self.load + "\nother login: "):
+        for invalid in (
+            self.load,
+            "node login: \n" + self.load,
+            self.load + "\nother login: ",
+            self.load + "\n[    0.261] log[1]: node login: ",
+        ):
             with (
                 self.subTest(invalid=invalid),
                 self.assertRaisesRegex(iso_chain.ValidationError, "login prompt"),

@@ -20,7 +20,7 @@ firewall --enabled --service=ssh
 zerombr
 clearpart --all --initlabel
 autopart
-# Keep the firmware boot order so the installed disk is reached through the ISO's menu.
+# Keep firmware boot order; select the installed disk in firmware or detach the ISO.
 bootloader --location=mbr --leavebootorder --append="console=hvc0 ipv6.disable=1"
 
 %packages --excludedocs

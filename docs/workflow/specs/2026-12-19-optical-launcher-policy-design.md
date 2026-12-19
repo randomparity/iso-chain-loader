@@ -55,3 +55,6 @@ provides final integrated verification; no native proof is inferred.
 
 Operator evidence omits `installation: passed`: retain `reboot: passed`, disk mutation and
 `disk-firmware-load: passed`; only derived media proving installed login claims installation.
+
+Operator closure decision: finish #236 after review and CI; native startup timing/CAS replay
+is tracked in #108, with no further native run required for #236.

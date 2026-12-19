@@ -4,7 +4,8 @@
 
 Accepted by the operator for issue #236 on 2026-12-19.
 Supersedes ADR 0018's installed-disk detection/menu selection and the selector portions of
-ADRs 0021, 0024, 0025 and 0034. Their installer guards and completion production remain.
+ADRs 0021, 0024, 0025 and 0034, plus the boot selection and two-phase harness portions of
+ADRs 0019 and 0020. Their installer guards and completion production remain.
 
 ## Context
 
@@ -43,3 +44,6 @@ claim follows from QEMU. A successful SLOF load does not prove successful execut
 
 Operator evidence omits `installation: passed`: retain `reboot: passed`, disk mutation and
 `disk-firmware-load: passed`; only derived media proving installed login claims installation.
+
+Native startup timing and CAS replay are tracked by issue #108; the operator directed #236
+to finish after review and CI, with no further native run for this issue.

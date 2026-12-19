@@ -175,7 +175,7 @@ firmware boot selection, retaining the captured NIC. It stops at SLOF's same-lin
 `Trying to load:  from: /pci@800000020000000/scsi@3 ...   Successfully loaded` witness.
 `result.json` records `boot_stop: disk-firmware-load`. This proves firmware loaded the disk
 program; it does not prove execution, completion-marker presence, OS readiness or login.
-Operator reports omit `installation: passed` and retain `reboot: passed` and disk mutation.
+Operator text verifier reports omit `installation: passed` and retain `reboot: passed` and disk mutation.
 
 The verifiers keep the canonical manifest, the launcher log with the composed bytes' `media: passed`,
 one installer `reboot: Restarting system`, Ubuntu's `autoinstall-disk: passed` marker, disk
@@ -440,9 +440,12 @@ paths. These synthetic reports illustrate success and validation failure:
 validation completes `configuration` and `renderability`; each successful verifier completes
 `verification`, meaning its existing whole-command checks, including operator-reviewed assertions.
 A successful preparation command completes `preparation`: its input checks, digest pins and
-no-replace publication. A successful install completes `installation`: the install phase, the
-installed boot, the changed-disk check and publication of the result directory, whose
-`result.json` still records the run. A successful `validate-external-source` completes `source`,
+no-replace publication. A successful install completes the atomic command check `installation`:
+command completion through its mode-specific stop, the changed-disk check and result publication.
+For operator media this stop is firmware disk load, not installed OS readiness or completed
+installation. This JSON vocabulary stays unchanged; use `result.json` and the evidence verifier
+for the proof boundary. Only the operator text verifier omits the `installation: passed` line.
+A successful `validate-external-source` completes `source`,
 the size and SHA-256 check of every pinned artifact of the selected profile; its report omits the
 profile name and artifact list. Without `--json` it prints its unversioned
 `{"artifacts":[...],"profile":...}` object as before.

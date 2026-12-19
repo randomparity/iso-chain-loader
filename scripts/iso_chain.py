@@ -4402,12 +4402,20 @@ def _verify_installer_reboot(encoded: bytes) -> None:
 
 
 def _verify_installed_disk_boot(encoded: bytes, prompt_name: str, operator: bool) -> None:
-    lines = _visible_lines(encoded)
+    lines = [
+        ANSI_ESCAPE.sub("", line).strip() for line in encoded.decode(errors="replace").splitlines()
+    ]
+    visible = [SERVICE_PREFIX.sub("", line, count=1) for line in lines]
     handoff = DISK_FIRMWARE_LOAD
-    if (
-        [line for line in lines if line.startswith("Trying to load:")] != [handoff]
-        or "ISO_CHAIN: GRUB optical handoff" in lines
-        or "ISO_CHAIN: configuration passed" in lines
+    launcher_markers = {
+        "ISO_CHAIN: configuration passed",
+        "media: passed",
+        "artifacts: passed",
+        "kexec-load: passed",
+        "kexec-exec: started",
+    }
+    if [line for line in lines if line.startswith("Trying to load:")] != [handoff] or any(
+        line.startswith("ISO_CHAIN: GRUB ") or line in launcher_markers for line in visible
     ):
         raise ValidationError("boot console must show one disk firmware load and no launcher")
     # Stop after observing firmware load; execution may continue before QEMU stops (ADR 0054).

@@ -11,6 +11,11 @@ Accepted
 > grant to its own decision is settled by
 > [0023](0023-grant-the-login-user-no-administrative-access.md): built media grants the login user
 > no administrative access.
+>
+> **Boot selection and two-phase harness superseded by [ADR 0054](0054-boot-installed-systems-directly-from-disk.md)**
+> (2026-12-19): phase two boots the disk without the ISO. New optical media runs only the
+> guarded launcher; select the disk in firmware or detach the ISO for installed boot.
+> Installer content, completion production and other decisions remain.
 
 ## Context
 

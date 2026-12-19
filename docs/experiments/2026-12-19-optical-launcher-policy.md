@@ -8,7 +8,10 @@ Policy: [ADR 0054](../adr/0054-boot-installed-systems-directly-from-disk.md).
 Media and executable observations use commit `e8caae2` on the issue branch. Later documentation
 commits do not change these media inputs. Private bindings retain manifest, media, launcher,
 console, access-log, capture and disk-image SHA-256 values; none are published here.
-These are scoped smoke observations, not complete installation evidence records.
+These are scoped smoke observations, not complete installation evidence records. The stricter
+boot-evidence reader added during review also accepted the saved direct-disk capture. Both saved
+optical positives and extracted media configuration equality were rechecked with that reader
+revision; media generation and launcher gate logic did not change.
 
 The host was macOS arm64, Darwin 27.2.0, Python 3.12.13. A Linux arm64 container ran QEMU
 10.0.13 with SLOF release 20230918, emulating pSeries POWER9 with two CPUs. Optical arms used
@@ -78,9 +81,11 @@ No complete Fedora, Rocky or Ubuntu installation, derived login, operator-file e
 native PowerVM run, native latency comparison or CAS replay was performed. Historical install
 records remain evidence of their building commits, not this changed boot path.
 
-A native production-media comparison needs separate exact candidate/media approval and an
-exclusive scratch fixture with operator-supplied adapter/storage binding. The prior diagnostic
-collector waits for provisioning/boot-start assertions and succeeds only on `Q235-END`; it
-cannot certify these rapid production launcher stop points unchanged. Capture readiness and
-native boot selection belong to the orchestration project/operator. No HMC/VIOS changes or
-physical run are part of this record.
+The operator directed #236 to finish after review and CI; native startup timing and CAS
+replay remain with [#108](https://github.com/randomparity/iso-chain-loader/issues/108).
+No further native run is required for #236. Any future production-media comparison needs
+separate exact candidate/media approval, an exclusive scratch fixture and operator-supplied
+adapter/storage binding. The prior diagnostic collector waits for provisioning/boot-start
+assertions and succeeds only on `Q235-END`; unchanged, it cannot certify these rapid production
+launcher stop points. Capture readiness and native boot selection belong to the orchestration
+project/operator. No HMC/VIOS changes or physical run are part of this record.

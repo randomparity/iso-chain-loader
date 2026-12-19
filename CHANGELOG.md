@@ -43,7 +43,8 @@ The first version.
   media now record `boot_stop: disk-firmware-load` and `disk-firmware-load: passed`, proving
   SLOF firmware load only and omitting `installation: passed`; derived media still require
   the manifest host's login prompt.
-  Verify earlier evidence with its building commit.
+  Firmware-load and login witnesses reject guest-service-only messages and mixed launcher
+  transcripts. Verify earlier evidence with its building commit.
 - Add the installable `iso-chain-loader` distribution with the `iso-chain` command. It carries the
   installer templates and launcher assets.
 - Add `--version` to print `iso-chain VERSION` and exit 0 from a checkout or installed wheel.
