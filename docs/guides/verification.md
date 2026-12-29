@@ -92,14 +92,22 @@ media. The option preserves the existing explicit zero-check bypass.
   erasure: the installer overwrites only what its partitioning and file systems write.
 - **Every boot from the ISO reinstalls.** The menu has no `installed disk` entry, so its default is
   the selected profile whatever the disk holds, including a finished install from the same ISO.
-  Unattended installs end in a reboot, so a still-attached ISO starts another install with nobody
-  present. Detach the ISO or change the boot order once the install finishes.
+  Derived unattended installs end in a reboot, so a still-attached ISO starts another install with
+  nobody present. Detach the ISO or change the boot order once the install finishes.
 - **Only the zero check is skipped.** The launcher (it still prints `disk: passed` and writes no
   disk) and the Rocky, RHEL and Ubuntu guards, derived or operator-composed, skip the zero first and
   last MiB check. The controller check and the exactly-one-disk count still refuse.
 - **Interactive media and operator files.** On interactive media the person at the installer
   chooses to reuse or erase the disk. An operator file must clear the disk itself, for example with
   `zerombr` and `clearpart --all --initlabel`; `build` does not check that.
+- **End an operator Kickstart in `poweroff`.** With this option use `poweroff` instead of the
+  `reboot` the distribution guides give, and unload the ISO before the next power-on. Power state
+  then does not show success, because a failed install with `failure_poweroff` also powers off.
+  Check that the console has no `ISO_CHAIN: failed stage=` line, which only media with
+  `failure_poweroff` print and which some failures never reach. Then check that the installed system
+  boots with `iso_chain_installed=1` in `/boot/grub2/grubenv`. A disk from an earlier install can
+  already carry that marker, so also confirm the expected release and that
+  `/root/anaconda-ks.cfg` dates from this run.
 - **Install harnesses.** `install-rocky`, `install-ubuntu` and `install-fedora` with operator
   configuration retain their refusal of such media; use ordinary guarded media for those proofs.
 
@@ -220,8 +228,9 @@ process, capture and disk proofs. Keep this log, account, manifests and console/
 This support covers installation verification; `verify-installer-evidence` readiness expansion
 requires a separate decision. The [FTP experiment](../experiments/2026-10-27-ftp-installs-and-residue.md)
 records Fedora, Rocky and Ubuntu installs, openSUSE readiness, and installed credential residue
-under QEMU pSeries/POWER9. Issue #72 tracks one native PowerVM install from an authenticated FTP
-source (RHEL 9.8 unattended). Follow the
+under QEMU pSeries/POWER9. The [RHEL 10.3 record](../experiments/2026-12-29-rhel-10.3-operator-install.md)
+covers one observed native PowerVM install from an authenticated FTP source, on Power11 with an
+operator Kickstart and no canonical evidence record. Follow the
 [FTP operator runbook](../ftp-operator-runbook.md) for account and media cleanup. See
 [ADR 0027](../adr/0027-accept-plain-ftp-sources-with-userinfo.md).
 

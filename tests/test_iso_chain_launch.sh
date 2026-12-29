@@ -871,11 +871,11 @@ grep -q -- "$expected_rhel_args\$" "$RUN_CALLS" || fail "RHEL arguments are wron
 if grep -q 'inst.ks' "$RUN_CALLS"; then fail "RHEL handoff named a Kickstart"; fi
 test -z "$(find "$workspace/run" -mindepth 1 -print -quit)" || fail "RHEL workspace was not cleaned"
 
-for release in 9.0 9.1 9.2 9.3 9.4 9.5 9.6 9.7 9.8 10.0 10.1 10.2; do
+for release in 9.0 9.1 9.2 9.3 9.4 9.5 9.6 9.7 9.8 10.0 10.1 10.2 10.3; do
     run_launcher "eth0" "" 206 "$(rhel_command_line "$release")"
     grep -qx 'kexec-load: passed' "$RUN_OUTPUT" || fail "RHEL $release was refused"
 done
-for release in 9 10 9.9 10.3 9.80 09.8 10.10 9.8.1 9.; do
+for release in 9 10 9.9 10.4 9.80 09.8 10.10 9.8.1 9.; do
     assert_configuration_rejected "RHEL release $release" "$(rhel_command_line "$release")"
 done
 

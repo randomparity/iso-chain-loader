@@ -1,12 +1,12 @@
 # RHEL installer launcher
 
-Red Hat Enterprise Linux 9.0 through 10.2 profiles hand off to Anaconda, interactive or, with
+Red Hat Enterprise Linux 9.0 through 10.3 profiles hand off to Anaconda, interactive or, with
 login values, unattended.
 
 ## Modes
 
 A manifest profile can select a Red Hat Enterprise Linux release: `rhel` with `release` one of `9.0`
-through `9.8` or `10.0`, `10.1`, or `10.2` ([ADR 0028](../adr/0028-add-rhel-installer-profiles.md)).
+through `9.8` or `10.0`, `10.1`, `10.2`, or `10.3` ([ADR 0028](../adr/0028-add-rhel-installer-profiles.md)).
 Its fields are [Rocky's](rocky.md#modes): a Fedora profile's without `kickstart`, with a
 `repository.path` ending in `/BaseOS/ppc64le/os`. The launcher downloads and checks the four pins,
 does not mount the launcher media, and kexecs Anaconda with `inst.repo=` and no `inst.ks=`, so the
@@ -18,6 +18,15 @@ the media and passes `inst.ks=` before `inst.repo=`, with the same blank-disk gu
 marker as Rocky. RHEL's BaseOS `.treeinfo` names no AppStream repository, so the launcher also
 passes `inst.addrepo=AppStream,` followed by the source and the sibling `/AppStream/ppc64le/os`
 path.
+
+## Hardware support
+
+Red Hat's [10.3 release notes](https://docs.redhat.com/it/documentation/red_hat_enterprise_linux/10/html/10.3_release_notes/architectures)
+(English text on the Italian site; the English address redirected to a general page on 2026-12-29)
+list POWER10 as the minimum for IBM Power, as the 10.0 notes did
+([ADR 0013](../adr/0013-hand-off-to-the-rocky-anaconda-installer.md)). A RHEL 10 profile that boots on
+POWER9 is not a statement that Red Hat supports the release there.
+[Proof status](#proof-status) names the hardware each run used.
 
 ## Example manifests
 
@@ -106,7 +115,9 @@ With the flag, `build` and `validate-config` also check section names, `%end` an
 
 The file owns users, root, privileges, host name, installed network and partitioning.
 Install GRUB to the one disk, close every section with `%end`, end with
-`reboot`, and keep the firmware boot order with `bootloader --leavebootorder`. The tool does not
+`reboot`, and keep the firmware boot order with `bootloader --leavebootorder`. With
+`overwrite_disk: true` end with `poweroff` instead; see
+[Install over a disk that is not blank](verification.md#install-over-a-disk-that-is-not-blank). The tool does not
 police network or source commands, but passing evidence will need the file to fetch only from the
 manifest source. The manifest and composed file carry the text
 in the clear, so keep both private.
@@ -118,9 +129,12 @@ No RHEL install harness or evidence verifier exists yet (#97).
 ## Proof status
 
 - [RHEL installer PowerVM experiment](../experiments/2026-10-15-rhel-installer.md): native
-  PowerVM, interactive, RHEL 9.8 and 10.2 only; read its boundary section for what it covers.
+  PowerVM on POWER9, interactive, RHEL 9.8 and 10.2 only; read its boundary section for what it covers.
+- [RHEL 10.3 operator Kickstart install](../experiments/2026-12-29-rhel-10.3-operator-install.md):
+  native PowerVM on Power11, one operator Kickstart installation over a used disk and its boot from
+  disk. It is an observed run without a canonical evidence record.
 
-The unattended install has no install-harness or verifier proof yet
+The keyed unattended install has no install-harness or verifier proof yet
 ([issue 97](https://github.com/randomparity/iso-chain-loader/issues/97)).
 
 ## Privacy and proof limits

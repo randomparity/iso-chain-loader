@@ -162,7 +162,9 @@ With the flag, `build` and `validate-config` also check section names, `%end` an
 
 The file owns users, root, privileges, host name, installed network and partitioning.
 Install GRUB to the one disk, close every section with `%end`, end with
-`reboot`, and keep the firmware boot order with `bootloader --leavebootorder`. The tool does not
+`reboot`, and keep the firmware boot order with `bootloader --leavebootorder`. With
+`overwrite_disk: true` end with `poweroff` instead; see
+[Install over a disk that is not blank](verification.md#install-over-a-disk-that-is-not-blank). The tool does not
 police network or source commands, but passing evidence will need the file to fetch only from the
 manifest source. The manifest and composed file carry the text
 in the clear, so keep both private.

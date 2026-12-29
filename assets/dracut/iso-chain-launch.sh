@@ -510,7 +510,7 @@ parse_arguments() {
     valid_sha256 "$initramfs_digest" || return 1
     case "$distribution:$release" in
     fedora:44) valid_fedora_arguments || return 1 ;;
-    rocky:9.8 | rhel:9.[0-8] | rhel:10.[0-2]) valid_rocky_arguments || return 1 ;;
+    rocky:9.8 | rhel:9.[0-8] | rhel:10.[0-3]) valid_rocky_arguments || return 1 ;;
     ubuntu:26.04.1) valid_ubuntu_arguments || return 1 ;;
     opensuse:15.6) valid_opensuse_arguments || return 1 ;;
     *) return 1 ;;

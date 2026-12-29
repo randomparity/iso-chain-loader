@@ -5,7 +5,7 @@
 This stdlib-only Python CLI builds and exercises an optical bootstrap chain targeting **ppc64le
 POWER9**, with `powerpc-ieee1275` GRUB, a dracut/systemd launcher and `kexec` installer handoff.
 Development hosts are **macOS arm64 or x86_64 Linux**; host and target architectures are separate.
-Supported profiles are Fedora 44, Rocky 9.8, RHEL 9.0 to 10.2 (interactive or
+Supported profiles are Fedora 44, Rocky 9.8, RHEL 9.0 to 10.3 (interactive or
 unattended, [ADR 0028](docs/adr/0028-add-rhel-installer-profiles.md),
 [ADR 0031](docs/adr/0031-install-rhel-unattended-from-a-derived-kickstart.md)), Ubuntu 26.04.1 and openSUSE Leap 15.6.
 
@@ -120,6 +120,9 @@ approval. Firmware security remains separate.
 
 The [FTP installation and residue experiment](docs/experiments/2026-10-27-ftp-installs-and-residue.md)
 records the four QEMU pSeries/POWER9 FTP-source proof arms and installed credential findings.
+The [RHEL 10.3 operator install](docs/experiments/2026-12-29-rhel-10.3-operator-install.md)
+records one native PowerVM install from an authenticated FTP source, on Power11 with an operator
+Kickstart; it is an observed run without a canonical evidence record.
 
 ## Development and verification
 

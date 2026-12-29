@@ -120,7 +120,11 @@ does not support FTP readiness evidence.
 
 The [recorded experiment](experiments/2026-10-27-ftp-installs-and-residue.md) proves QEMU
 pSeries/POWER9 Fedora, Rocky and Ubuntu installs and openSUSE readiness for its stated inputs.
-Native PowerVM remains unproven. All three installed systems retained plaintext FTP account
+One [RHEL 10.3 operator Kickstart install](experiments/2026-12-29-rhel-10.3-operator-install.md) ran on
+native PowerVM (Power11) as an observed run without a canonical evidence record. An earlier
+[interactive RHEL run](experiments/2026-10-15-rhel-installer.md) has console observations only;
+Fedora, Rocky, Ubuntu and openSUSE have no PowerVM FTP record.
+All three systems installed under QEMU retained plaintext FTP account
 values in root-owned mode `0600` installer files, even when the installed boot command line
 contained none. Under the operator-approved
 [2026-10-27 retention amendment to ADR 0016](adr/0016-assess-authenticated-ftp-sources.md#status),
@@ -131,7 +135,8 @@ mandatory media cleanup still applies to normal, failed and interrupted runs.
 
 This acceptance covers only the observed Fedora 44, Rocky 9.8 and Ubuntu 26.04.1 QEMU history.
 It does not establish installed RHEL or openSUSE residue, escaped-userinfo interoperability or
-native PowerVM proof (#37/#72). Root-only permissions restrict ordinary local access; privileged
+native PowerVM proof. The RHEL 10.3 run also left the account in root-only files, and this
+acceptance does not cover it. Root-only permissions restrict ordinary local access; privileged
 readers can still recover the retained values. Fedora and Rocky also had unattributed raw-disk
 occurrences. Revocation bounds account access; deleting media or guest files would not establish
 historical-byte erasure. This policy supplies no safety claim or authorization for disk release.
