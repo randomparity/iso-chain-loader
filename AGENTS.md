@@ -120,6 +120,9 @@ approval. Firmware security remains separate.
 
 The [FTP installation and residue experiment](docs/experiments/2026-10-27-ftp-installs-and-residue.md)
 records the four QEMU pSeries/POWER9 FTP-source proof arms and installed credential findings.
+The [RHEL 10.3 operator install](docs/experiments/2026-12-29-rhel-10.3-operator-install.md)
+records one native PowerVM install from an authenticated FTP source, on Power11 with an operator
+Kickstart; it is an observed run without a canonical evidence record.
 
 ## Development and verification
 

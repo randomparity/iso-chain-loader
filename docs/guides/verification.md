@@ -228,8 +228,9 @@ process, capture and disk proofs. Keep this log, account, manifests and console/
 This support covers installation verification; `verify-installer-evidence` readiness expansion
 requires a separate decision. The [FTP experiment](../experiments/2026-10-27-ftp-installs-and-residue.md)
 records Fedora, Rocky and Ubuntu installs, openSUSE readiness, and installed credential residue
-under QEMU pSeries/POWER9. Issue #72 tracks one native PowerVM install from an authenticated FTP
-source (RHEL 9.8 unattended). Follow the
+under QEMU pSeries/POWER9. The [RHEL 10.3 record](../experiments/2026-12-29-rhel-10.3-operator-install.md)
+covers one observed native PowerVM install from an authenticated FTP source, on Power11 with an
+operator Kickstart and no canonical evidence record. Follow the
 [FTP operator runbook](../ftp-operator-runbook.md) for account and media cleanup. See
 [ADR 0027](../adr/0027-accept-plain-ftp-sources-with-userinfo.md).
 
