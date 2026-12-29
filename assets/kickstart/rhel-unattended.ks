@@ -1,4 +1,4 @@
-# Red Hat Enterprise Linux 9.0 to 10.2 unattended installation (ADR 0031, after ADR 0019). build
+# Red Hat Enterprise Linux 9.0 to 10.3 unattended installation (ADR 0031, after ADR 0019). build
 # renders the host name, login user, keys, and network before this template; it names no disk,
 # address, user, or key itself.
 text

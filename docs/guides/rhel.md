@@ -1,12 +1,12 @@
 # RHEL installer launcher
 
-Red Hat Enterprise Linux 9.0 through 10.2 profiles hand off to Anaconda, interactive or, with
+Red Hat Enterprise Linux 9.0 through 10.3 profiles hand off to Anaconda, interactive or, with
 login values, unattended.
 
 ## Modes
 
 A manifest profile can select a Red Hat Enterprise Linux release: `rhel` with `release` one of `9.0`
-through `9.8` or `10.0`, `10.1`, or `10.2` ([ADR 0028](../adr/0028-add-rhel-installer-profiles.md)).
+through `9.8` or `10.0`, `10.1`, `10.2`, or `10.3` ([ADR 0028](../adr/0028-add-rhel-installer-profiles.md)).
 Its fields are [Rocky's](rocky.md#modes): a Fedora profile's without `kickstart`, with a
 `repository.path` ending in `/BaseOS/ppc64le/os`. The launcher downloads and checks the four pins,
 does not mount the launcher media, and kexecs Anaconda with `inst.repo=` and no `inst.ks=`, so the

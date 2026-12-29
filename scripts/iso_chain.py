@@ -62,6 +62,7 @@ RHEL_RELEASES = (
     "10.0",
     "10.1",
     "10.2",
+    "10.3",
 )
 PROFILE_RELEASES = {
     "fedora": ("44",),
@@ -650,7 +651,7 @@ def _installer_profile(value: object, field: str) -> InstallerProfile:
     if release not in PROFILE_RELEASES.get(distribution, ()):
         _manifest_error(
             f"{field}.distribution/release",
-            "must be fedora/44, opensuse/15.6, rhel/9.0 to 9.8 or 10.0 to 10.2, "
+            "must be fedora/44, opensuse/15.6, rhel/9.0 to 9.8 or 10.0 to 10.3, "
             "rocky/9.8, or ubuntu/26.04.1",
         )
     kernel = _artifact(data["kernel"], f"{field}.kernel", 2 * 1024 * 1024 * 1024)
@@ -5520,7 +5521,7 @@ def parser(*, json_errors: bool = False) -> argparse.ArgumentParser:
     rhel.add_argument(
         "--release",
         required=True,
-        help="RHEL release the .treeinfo must name, 9.0 to 9.8 or 10.0 to 10.2",
+        help="RHEL release the .treeinfo must name, 9.0 to 9.8 or 10.0 to 10.3",
     )
     rhel.add_argument(
         "--minimum-memory-mib",

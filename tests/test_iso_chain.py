@@ -1080,7 +1080,7 @@ class ManifestV4Tests(unittest.TestCase):
                 self.assertNotIn(leaked, str(e.exception))
         with self.assertRaisesRegex(
             iso_chain.ValidationError,
-            "must be fedora/44, opensuse/15.6, rhel/9.0 to 9.8 or 10.0 to 10.2, rocky/9.8, or ubuntu/26.04.1",
+            "must be fedora/44, opensuse/15.6, rhel/9.0 to 9.8 or 10.0 to 10.3, rocky/9.8, or ubuntu/26.04.1",
         ):
             self.load(ubuntu_manifest_data(profiles={"ubuntu": cases[4]}))
 
@@ -1297,13 +1297,13 @@ class ManifestV4Tests(unittest.TestCase):
                 self.assertEqual(profile.repository.path, "/pub/rhel/9.8/BaseOS/ppc64le/os")
                 self.assertIsNone(profile.kickstart)
                 self.assertIsNone(profile.live_iso)
-        self.assertEqual(len(iso_chain.RHEL_RELEASES), 12)
+        self.assertEqual(len(iso_chain.RHEL_RELEASES), 13)
 
     def test_rhel_profile_rejects_unlisted_releases_shape_and_suffix(self):
         fedora = manifest_data()["profiles"]["fedora"]
         suffix = rhel_profile()
         suffix["repository"] = dict(suffix["repository"], path="/secret/repository")
-        release = "must be fedora/44, opensuse/15.6, rhel/9.0 to 9.8 or 10.0 to 10.2"
+        release = "must be fedora/44, opensuse/15.6, rhel/9.0 to 9.8 or 10.0 to 10.3"
         cases = [
             (
                 dict(rhel_profile(), kickstart=fedora["kickstart"]),
@@ -1313,7 +1313,7 @@ class ManifestV4Tests(unittest.TestCase):
         ]
         cases += [
             (rhel_profile(value), release)
-            for value in ("9", "10", "9.9", "10.3", "9.80", "09.8", "10.10", " 9.8", "9.8 ")
+            for value in ("9", "10", "9.9", "10.4", "9.80", "09.8", "10.10", " 9.8", "9.8 ")
         ]
         for profile, message in cases:
             data = rhel_manifest_data(profiles={"rhel": profile})
@@ -9272,7 +9272,7 @@ class RHELSourceTests(unittest.TestCase):
             {"digest_source": "signed"},
             {"digest_source": ""},
             {"release": "9.9"},
-            {"release": "10.3"},
+            {"release": "10.4"},
             {"release": "9"},
             {"iso_sha256": "A" * 64},
             {"iso_sha256": "0" * 63},
@@ -11510,8 +11510,8 @@ class DescribeTests(unittest.TestCase):
             distro = name.split()[0].lower()
             releases = [details[0]]
             if distro == "rhel":
-                self.assertEqual(details[0], "9.0-9.8, 10.0-10.2")
-                releases = [f"9.{i}" for i in range(9)] + ["10.0", "10.1", "10.2"]
+                self.assertEqual(details[0], "9.0-9.8, 10.0-10.3")
+                releases = [f"9.{i}" for i in range(9)] + ["10.0", "10.1", "10.2", "10.3"]
             for mode in ("interactive", "fixture", "keyed", "operator"):
                 if mode in details[1].lower():
                     expected[distro, mode] = (releases, details[4])

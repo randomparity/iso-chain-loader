@@ -22,6 +22,8 @@ The first version.
 | Install `result.json` | `version` 1 | Written by the `install-*` commands and read by their verifiers. |
 | Evidence record | `version` 1 | Read by the `verify-*-evidence` commands. |
 
+- Accept RHEL `10.3` as a profile release. Rebuild the launcher initramfs with this version first:
+  an older one refuses the release at `configuration`.
 - Add `wizard` to prompt for assembly inputs and optionally run one local ISO build after
   confirmation. Declining returns 0, cancellation returns 130 and child failures retain the
   saved manifest and propagate the exit status.
