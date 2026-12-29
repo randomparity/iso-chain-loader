@@ -92,8 +92,8 @@ media. The option preserves the existing explicit zero-check bypass.
   erasure: the installer overwrites only what its partitioning and file systems write.
 - **Every boot from the ISO reinstalls.** The menu has no `installed disk` entry, so its default is
   the selected profile whatever the disk holds, including a finished install from the same ISO.
-  Unattended installs end in a reboot, so a still-attached ISO starts another install with nobody
-  present. Detach the ISO or change the boot order once the install finishes.
+  Derived unattended installs end in a reboot, so a still-attached ISO starts another install with
+  nobody present. Detach the ISO or change the boot order once the install finishes.
 - **Only the zero check is skipped.** The launcher (it still prints `disk: passed` and writes no
   disk) and the Rocky, RHEL and Ubuntu guards, derived or operator-composed, skip the zero first and
   last MiB check. The controller check and the exactly-one-disk count still refuse.
@@ -103,8 +103,11 @@ media. The option preserves the existing explicit zero-check bypass.
 - **End an operator Kickstart in `poweroff`.** With this option use `poweroff` instead of the
   `reboot` the distribution guides give, and unload the ISO before the next power-on. Power state
   then does not show success, because a failed install with `failure_poweroff` also powers off.
-  Check that the console has no `ISO_CHAIN: failed stage=` line, then that the installed system
-  boots with `iso_chain_installed=1` in `/boot/grub2/grubenv`.
+  Check that the console has no `ISO_CHAIN: failed stage=` line, which only media with
+  `failure_poweroff` print and which some failures never reach. Then check that the installed system
+  boots with `iso_chain_installed=1` in `/boot/grub2/grubenv`. A disk from an earlier install can
+  already carry that marker, so also confirm the expected release and that
+  `/root/anaconda-ks.cfg` dates from this run.
 - **Install harnesses.** `install-rocky`, `install-ubuntu` and `install-fedora` with operator
   configuration retain their refusal of such media; use ordinary guarded media for those proofs.
 
