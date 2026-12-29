@@ -100,6 +100,11 @@ media. The option preserves the existing explicit zero-check bypass.
 - **Interactive media and operator files.** On interactive media the person at the installer
   chooses to reuse or erase the disk. An operator file must clear the disk itself, for example with
   `zerombr` and `clearpart --all --initlabel`; `build` does not check that.
+- **End an operator Kickstart in `poweroff`.** With this option use `poweroff` instead of the
+  `reboot` the distribution guides give, and unload the ISO before the next power-on. Power state
+  then does not show success, because a failed install with `failure_poweroff` also powers off.
+  Check that the console has no `ISO_CHAIN: failed stage=` line, then that the installed system
+  boots with `iso_chain_installed=1` in `/boot/grub2/grubenv`.
 - **Install harnesses.** `install-rocky`, `install-ubuntu` and `install-fedora` with operator
   configuration retain their refusal of such media; use ordinary guarded media for those proofs.
 

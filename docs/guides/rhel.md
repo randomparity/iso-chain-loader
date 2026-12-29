@@ -23,8 +23,10 @@ path.
 
 Red Hat's [10.3 release notes](https://docs.redhat.com/it/documentation/red_hat_enterprise_linux/10/html/10.3_release_notes/architectures)
 (English text on the Italian site; the English address redirected to a general page on 2026-12-29)
-list POWER10 as the minimum for IBM Power. A profile that boots on POWER9 is not a statement that Red
-Hat supports the release there. [Proof status](#proof-status) names the hardware each run used.
+list POWER10 as the minimum for IBM Power, as the 10.0 notes did
+([ADR 0013](../adr/0013-hand-off-to-the-rocky-anaconda-installer.md)). A RHEL 10 profile that boots on
+POWER9 is not a statement that Red Hat supports the release there.
+[Proof status](#proof-status) names the hardware each run used.
 
 ## Example manifests
 
@@ -114,8 +116,8 @@ With the flag, `build` and `validate-config` also check section names, `%end` an
 The file owns users, root, privileges, host name, installed network and partitioning.
 Install GRUB to the one disk, close every section with `%end`, end with
 `reboot`, and keep the firmware boot order with `bootloader --leavebootorder`. With
-`overwrite_disk: true` end with `poweroff` instead, because every boot from that ISO reinstalls;
-unload the ISO before the next power-on. The tool does not
+`overwrite_disk: true` end with `poweroff` instead; see
+[Install over a disk that is not blank](verification.md#install-over-a-disk-that-is-not-blank). The tool does not
 police network or source commands, but passing evidence will need the file to fetch only from the
 manifest source. The manifest and composed file carry the text
 in the clear, so keep both private.
@@ -127,7 +129,7 @@ No RHEL install harness or evidence verifier exists yet (#97).
 ## Proof status
 
 - [RHEL installer PowerVM experiment](../experiments/2026-10-15-rhel-installer.md): native
-  PowerVM, interactive, RHEL 9.8 and 10.2 only; read its boundary section for what it covers.
+  PowerVM on POWER9, interactive, RHEL 9.8 and 10.2 only; read its boundary section for what it covers.
 - [RHEL 10.3 operator Kickstart install](../experiments/2026-12-29-rhel-10.3-operator-install.md):
   native PowerVM on Power11, one operator Kickstart installation over a used disk and its boot from
   disk. It is an observed run without a canonical evidence record.

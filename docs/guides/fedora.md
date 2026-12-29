@@ -133,7 +133,9 @@ With the flag, `build` and `validate-config` also check section names, `%end` an
 You own what the file does. Replace the starter's placeholder user and key; the file owns users,
 root, privileges, host name, installed network and partitioning.
 Install GRUB to the one disk, close every section with `%end`, end with `reboot` (not
-`poweroff`), and keep the firmware boot order with `bootloader --leavebootorder`. The launcher
+`poweroff`), and keep the firmware boot order with `bootloader --leavebootorder`. With
+`overwrite_disk: true` end with `poweroff` after all; see
+[Install over a disk that is not blank](verification.md#install-over-a-disk-that-is-not-blank). The launcher
 passes `inst.repo` from the manifest source, so the starter names no repository; add no `url` or
 `repo` line that points elsewhere. The manifest and composed file carry the text in the clear, so
 keep both private. Check the manifest with
